@@ -72,6 +72,13 @@ function eis_open_alert_count(): int
 const EIS_PERIOD_TYPES = ['day' => 'Harian', 'week' => 'Mingguan', 'month' => 'Bulanan', 'quarter' => 'Kuartalan', 'year' => 'Tahunan'];
 const EIS_MONTHS_ID = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 
+/** Label capaian: dibatasi tampilan >200% agar angka ekstrem tidak menyesatkan. */
+function eis_att_label(?float $pct): string
+{
+    if ($pct === null) { return '—'; }
+    return $pct > 200 ? '>200%' : number_format($pct, 0, ',', '.') . '%';
+}
+
 /** Ambil parameter GET sebagai string (array/injeksi tipe diabaikan menjadi ''). */
 function eis_get(string $k): string { $v = $_GET[$k] ?? ''; return is_string($v) ? $v : ''; }
 

@@ -7,7 +7,7 @@ declare(strict_types=1);
  */
 const APP_NAME = 'Neo Apparel';
 const APP_TAGLINE = 'Fashion · Operasi · Insight';
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '2.2.0';
 
 function neo_config(string $key, mixed $default = null): mixed
 {
@@ -23,6 +23,8 @@ function neo_config(string $key, mixed $default = null): mixed
             'db_pass'      => getenv('NEO_DB_PASS') ?: '',
             'timezone'     => getenv('NEO_TIMEZONE') ?: 'Asia/Jakarta',
             'shipping_flat'=> 15000,
+            'review_photo_moderation' => true,   // true: foto ulasan tampil setelah disetujui manager/admin
+            'review_max_photos' => 5,
             'debug'        => false,
         ];
         $local = __DIR__ . '/config.local.php';

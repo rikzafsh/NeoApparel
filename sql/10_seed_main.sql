@@ -34,6 +34,8 @@ DELETE FROM `suppliers`;
 ALTER TABLE `suppliers` AUTO_INCREMENT = 1;
 DELETE FROM `dss_criteria`;
 ALTER TABLE `dss_criteria` AUTO_INCREMENT = 1;
+DELETE FROM `review_images`;
+DELETE FROM `product_images`;
 DELETE FROM `product_reviews`;
 ALTER TABLE `product_reviews` AUTO_INCREMENT = 1;
 DELETE FROM `coupon_usages`;

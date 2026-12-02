@@ -60,7 +60,7 @@ function es_stylist_recommend(PDO $pdo, array $answersIn, int $limit = 6): array
     $theoretical = max($theoretical, 0.01);
 
     // produk + variasi tersedia
-    $rows = $pdo->query("SELECT p.id pid, p.name, p.description, c.name category, v.id vid, v.sku, v.color, v.size, v.price, v.stock, v.image
+    $rows = $pdo->query("SELECT p.id pid, p.name, p.description, c.name category, v.id vid, v.sku, v.color, v.size, v.price, v.stock, " . sql_variation_image('v') . " AS image
         FROM products p JOIN product_variations v ON v.product_id = p.id AND v.is_active = 1 AND v.stock > 0
         LEFT JOIN product_categories pc ON pc.product_id = p.id LEFT JOIN categories c ON c.id = pc.category_id WHERE p.is_active = 1")->fetchAll();
     $attrs = [];

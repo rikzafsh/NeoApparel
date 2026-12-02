@@ -203,11 +203,17 @@ function garment_svg(string $category, ?string $color = null, string $label = ''
     $aria = e($label !== '' ? $label : ($category . ' ' . (string)$color));
     return '<svg viewBox="0 0 200 224" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="' . $aria . '" class="garment-svg">' . $paths . '</svg>';
 }
-/** Kartu gambar produk: foto bila ada, jika tidak ilustrasi SVG. */
+/** Kartu gambar produk: foto (file_key baru atau file lama) bila ada, jika tidak ilustrasi SVG. */
 function product_visual(?string $image, string $category, ?string $color, string $name): string
 {
-    if ($image && is_file(__DIR__ . '/uploads/' . basename($image))) {
-        return '<img src="uploads/' . e(rawurlencode(basename($image))) . '" alt="' . e($name) . '" loading="lazy">';
+    if ($image) {
+        if (img_is_legacy($image)) {
+            if (is_file(__DIR__ . '/uploads/' . basename($image))) {
+                return '<img src="' . e(img_url($image)) . '" alt="' . e($name) . '" loading="lazy" decoding="async">';
+            }
+        } elseif (img_exists($image)) {
+            return '<img src="' . e(img_url($image, 'md')) . '" srcset="' . e(img_url($image, 'sm')) . ' 320w, ' . e(img_url($image, 'md')) . ' 800w" sizes="(max-width: 700px) 50vw, 300px" alt="' . e($name) . '" loading="lazy" decoding="async">';
+        }
     }
     return garment_svg($category, $color, $name);
 }
@@ -244,6 +250,8 @@ function icon(string $name, string $class = ''): string
         'bookmark' => '<path d="M6 3h12v18l-6-4-6 4z"/>',
         'help' => '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/>',
         'plus' => '<path d="M12 5v14M5 12h14"/>',
+        'image' => '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 9"/>',
+        'camera' => '<path d="M4 8h3l1.6-2.4h6.8L17 8h3a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"/><circle cx="12" cy="13" r="3.4"/>',
         'cpu' => '<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/>',
         'sparkles' => '<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>',
         'sliders' => '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
@@ -303,3 +311,5 @@ function cancel_unpaid_order(PDO $pdo, int $orderId, ?int $actorId, string $note
     audit($pdo, $actorId, 'CANCEL_UNPAID', 'orders', $orderId, ['status' => 'pending'], ['status' => 'cancelled', 'note' => $note]);
     return [true, 'Pesanan ' . $order['order_number'] . ' dibatalkan dan stok dikembalikan.'];
 }
+
+require_once __DIR__ . '/image_lib.php';

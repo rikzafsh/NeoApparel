@@ -63,7 +63,7 @@ function eis_widget_kpi_card(array $w, array $ctx): string
     $target = $s && $s['target_value'] !== null ? (float)$s['target_value'] : null;
     $att = $s && $s['attainment_pct'] !== null ? (float)$s['attainment_pct'] : null;
     $paceNote = ($ctx['running'] && $k['aggregation'] === 'sum' && $target !== null) ? ' (sampai hari ini)' : '';
-    $h = '<a class="eis-card kpi ' . e($status) . '" href="' . e(eis_kpi_url($k['code'], $ctx)) . '">';
+    $h = '<a class="eis-card eis-kpi ' . e($status) . '" href="' . e(eis_kpi_url($k['code'], $ctx)) . '">';
     $h .= '<div class="eis-card-head"><span class="eis-kpi-name">' . e($w['title'] ?: $k['name']) . '</span>' . eis_rag($status) . '</div>';
     if (!empty($cfg['gauge'])) {
         $h .= '<div class="eis-kpi-row"><span class="eis-kpi-val">' . e(eis_fmt_value($actual, $k['unit'])) . '</span>' . eis_svg_ring($att, $status) . '</div>';
@@ -73,7 +73,7 @@ function eis_widget_kpi_card(array $w, array $ctx): string
     $h .= eis_delta_html($s && $s['delta_pct'] !== null ? (float)$s['delta_pct'] : null, $k['direction']);
     if ($target !== null) {
         $h .= '<div class="eis-target">Target ' . e(eis_fmt_value($target, $k['unit'])) . $paceNote
-            . ($att !== null ? ' · ' . number_format(min($att, 999), 0, ',', '.') . '%' : '') . '</div>'
+            . ($att !== null ? ' · ' . eis_att_label($att) : '') . '</div>'
             . '<div class="eis-bar ' . e($status) . '"><i style="width:' . (int)round(min(100, max(0, (float)$att))) . '%"></i></div>';
     } else {
         $h .= '<div class="eis-target">Tanpa target</div>';
@@ -211,7 +211,7 @@ function eis_widget_scorecard(array $w, array $ctx): string
         $h .= '<tr><td><a class="kpi-link" href="' . e(eis_kpi_url($k['code'], $ctx)) . '">' . e($k['name']) . '</a></td>'
             . '<td class="num"><strong>' . e(eis_fmt_value($s && $s['actual_value'] !== null ? (float)$s['actual_value'] : null, $k['unit'])) . '</strong></td>'
             . '<td class="num">' . e(eis_fmt_value($s && $s['target_value'] !== null ? (float)$s['target_value'] : null, $k['unit'])) . '</td>'
-            . '<td class="num">' . ($s && $s['attainment_pct'] !== null ? number_format(min(999, (float)$s['attainment_pct']), 0, ',', '.') . '%' : '—') . '</td>'
+            . '<td class="num">' . eis_att_label($s && $s['attainment_pct'] !== null ? (float)$s['attainment_pct'] : null) . '</td>'
             . '<td class="num">' . ($d === null ? '—' : eis_delta_html($d, $k['direction'])) . '</td>'
             . '<td>' . eis_rag($s['status'] ?? 'none') . '</td></tr>';
     }

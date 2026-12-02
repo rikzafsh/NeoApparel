@@ -118,6 +118,22 @@ Data mart terpisah `db_neo_apparel_eis` (skema bintang `dim_*`/`fact_*` + kerang
 - **Konfigurasi**: nama database lewat `db_eis_name` di `config.local.php` atau env `NEO_DB_EIS_NAME`. Pastikan zona waktu sesi sama dengan aplikasi (Asia/Jakarta) agar tanggal tidak bergeser.
 - Target omzet disinkronkan dari `sales_targets`; KPI/dashboard dapat diubah lewat tabel `eis_kpi_definitions` dan `eis_dashboard_widgets` tanpa mengubah kode.
 
+## Foto produk & ulasan (v2.2)
+
+**Galeri produk** (`product_media.php`, seller/manager/admin): banyak foto per produk (maks. 12), dikaitkan ke warna tertentu atau umum, foto sampul, urutan seret-lepas/panah, teks alt, unggah banyak berkas dengan progres. Katalog dan halaman produk otomatis menampilkan foto sesuai warna terpilih, dengan lightbox (zoom, swipe, keyboard).
+
+**Foto ulasan**: pembeli dapat melampirkan hingga 5 foto (dikompres di browser). Ulasan teks tetap tayang langsung; foto tampil setelah disetujui manager/admin di `review_photos.php` (antrean Menunggu/Disetujui/Ditolak, aksi massal, alasan penolakan, notifikasi ke pembeli, audit log). Halaman produk punya strip "Foto dari pembeli" dan filter "Dengan foto". Penulis melihat status foto miliknya dan bisa menghapusnya.
+
+**Pemrosesan server** (`image_lib.php`): validasi tipe asli (JPEG/PNG/WebP, bukan sekadar ekstensi), batas 12 MB dan 40 megapiksel (ditolak sebelum didekode), orientasi EXIF diterapkan lalu **seluruh metadata/GPS dihapus**, hasil disimpan sebagai WebP 320/800/1600 px (`_sm/_md/_lg`) dengan nama acak, dikirim dengan `srcset` + lazy loading dan cache 1 tahun (`uploads/.htaccess`). Eksekusi PHP di `uploads/` tetap dilarang.
+
+Konfigurasi (`config.local.php`): `review_photo_moderation` (`true` = perlu persetujuan, default; `false` = langsung tayang) dan `review_max_photos` (default 5). Batas harian 20 foto per pembeli.
+
+Pengaturan `php.ini` yang disarankan: `upload_max_filesize = 12M`, `post_max_size = 64M`, `max_file_uploads = 20`, dan ekstensi `gd` (dengan WebP) serta `fileinfo` aktif.
+
+Pemeliharaan: `php media_gc.php` (simulasi) / `php media_gc.php --apply` menghapus berkas foto yang tidak lagi dirujuk basis data; cocok dijadwalkan mingguan. `php seed_demo_media.php [--reviews|--reset]` membuat foto demo (hanya CLI).
+
+Upgrade dari versi sebelumnya: impor `sql/05_migration_product_media.sql`. Instalasi baru memakai `sql/install_main.sql` yang sudah memuatnya.
+
 ## Data demo (seed)
 
 Dibuat relatif terhadap waktu impor sehingga dashboard selalu "segar": 10 pengguna, 14 produk / 90 variasi, 380 pesanan 60 hari terakhir (semua status), mutasi stok konsisten, 5 supplier + penawaran, 9 PO historis, 2 evaluasi DSS, tugas, dokumen & persetujuan, 13 artikel KMS. Skenario sengaja ditanam agar sistem pakar punya sesuatu untuk disimpulkan: stok kritis dengan/tanpa keputusan DSS, lonjakan permintaan, PO dalam perjalanan, dead stock, overstock, margin tipis, keluhan kualitas, pesanan belum dibayar, SLA pengiriman terlewat, paket tertahan, persetujuan tertunda, dan supplier berisiko.
@@ -131,6 +147,7 @@ config.php · db.php · functions.php · layout_top/bottom.php · sidebar.php
 es_engine.php  es_actions.php  es_stylist_engine.php   ← inti Expert System
 es_dashboard.php  es_inference.php  es_rules.php  es_facts.php  es_stylist.php  es_api.php  es_cron.php
 catalog.php cart.php payment.php my_orders.php products.php office.php …   ← TPS/OAS
+image_lib.php  product_media.php  review_photos.php  assets/media.js  media_gc.php   ← foto produk & ulasan
 mis_*.php  dss_*.php  kms_*.php  knowledge*.php                              ← MIS/DSS/KMS
 eis_functions/etl/engine/widgets.php  db_eis.php  eis_cron.php  eis_*.php (halaman)   ← EIS
 sql/  assets/neo.css  uploads/

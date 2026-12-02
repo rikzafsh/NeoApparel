@@ -10,8 +10,20 @@ $list = shop_products($pdo, ['id' => $pid]);
 if ($pid <= 0 || !isset($list[$pid])) { flash('error', 'Produk tidak ditemukan atau sudah tidak dijual.'); go('catalog.php'); }
 $p = $list[$pid];
 $canBuy = has_role('customer');
+$gallery = product_gallery($pdo, $pid);
+$galJs = array_map(static fn($g) => ['key' => $g['file_key'], 'w' => (int)$g['width'], 'h' => (int)$g['height'], 'dom' => $g['dominant_color'], 'alt' => (string)$g['alt_text'], 'color' => $g['color']], $gallery);
+/** Foto untuk sebuah warna: foto warna itu dahulu, lalu foto umum (sama dengan logika JS). */
+$galFor = static function (?string $color) use ($gallery): array {
+    $a = array_values(array_filter($gallery, static fn($g) => $g['color'] !== null && $g['color'] === $color));
+    $b = array_values(array_filter($gallery, static fn($g) => $g['color'] === null));
+    return array_merge($a, $b);
+};
 
-/* ---------- kirim ulasan ---------- */
+/* ---------- kirim ulasan (+ foto) ---------- */
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$_POST && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+    flash('error', 'Ukuran total foto melebihi batas server (' . ini_get('post_max_size') . '). Kurangi jumlah atau ukuran foto.');
+    go('product.php?id=' . $pid . '#ulasan');
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'review') {
     check_csrf();
     $oiId = (int)($_POST['order_item_id'] ?? 0); $rating = (int)($_POST['rating'] ?? 0); $text = trim((string)($_POST['review'] ?? ''));
@@ -22,8 +34,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'revie
     elseif (!$chk->fetch()) { flash('error', 'Ulasan hanya dapat diberikan untuk pesanan selesai yang belum diulas.'); }
     else {
         $pdo->prepare("INSERT INTO product_reviews(user_id, product_id, order_item_id, rating, review, status) VALUES(?,?,?,?,?, 'published')")->execute([$uid, $pid, $oiId, $rating, mb_substr($text, 0, 1500) ?: null]);
-        flash('success', 'Terima kasih! Ulasan Anda sudah tayang.');
+        $reviewId = (int)$pdo->lastInsertId();
+        $files = img_normalize_files($_FILES['images'] ?? null);
+        $stored = 0; $notes = [];
+        if ($files) {
+            $maxPhotos = max(1, (int)neo_config('review_max_photos', 5));
+            if (count($files) > $maxPhotos) { $notes[] = 'Hanya ' . $maxPhotos . ' foto pertama yang diproses.'; $files = array_slice($files, 0, $maxPhotos); }
+            $dayCnt = $pdo->prepare("SELECT COUNT(*) FROM review_images i JOIN product_reviews r ON r.id = i.review_id WHERE r.user_id = ? AND i.created_at >= DATE_SUB(NOW(), INTERVAL 1 DAY)");
+            $dayCnt->execute([$uid]); $room = max(0, 20 - (int)$dayCnt->fetchColumn());
+            if ($room < count($files)) { $notes[] = 'Batas unggah foto harian tercapai, sebagian foto tidak diproses.'; $files = array_slice($files, 0, $room); }
+            $status = neo_config('review_photo_moderation', true) ? 'pending' : 'approved';
+            $insImg = $pdo->prepare('INSERT INTO review_images (review_id, file_key, width, height, bytes, dominant_color, status) VALUES (?,?,?,?,?,?,?)');
+            foreach ($files as $f) {
+                try { $im = img_process($f, 'review', date('Ym')); $insImg->execute([$reviewId, $im['key'], $im['width'], $im['height'], $im['bytes'], $im['dominant'], $status]); $stored++; }
+                catch (RuntimeException $ex) { $notes[] = $ex->getMessage(); }
+            }
+            if ($stored && $status === 'pending') { notify_roles($pdo, ['manager', 'admin'], 'review_photo', 'Foto ulasan menunggu moderasi', $stored . ' foto baru pada ulasan produk "' . $p['name'] . '".', 'review', $reviewId); }
+        }
+        $msg = 'Terima kasih! Ulasan Anda sudah tayang.';
+        if ($stored) { $msg .= neo_config('review_photo_moderation', true) ? ' ' . $stored . ' foto akan tampil setelah ditinjau tim kami.' : ' ' . $stored . ' foto ikut tayang.'; }
+        flash('success', $msg);
+        foreach ($notes as $n) { flash('error', $n); }
     }
+    go('product.php?id=' . $pid . '#ulasan');
+}
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'review_photo_delete') {
+    check_csrf();
+    $st = $pdo->prepare('SELECT i.id, i.file_key FROM review_images i JOIN product_reviews r ON r.id = i.review_id WHERE i.id = ? AND r.user_id = ? AND r.product_id = ?');
+    $st->execute([(int)($_POST['image_id'] ?? 0), $uid, $pid]);
+    if ($row = $st->fetch()) { $pdo->prepare('DELETE FROM review_images WHERE id = ?')->execute([$row['id']]); img_delete($row['file_key']); flash('success', 'Foto dihapus.'); }
+    else { flash('error', 'Foto tidak ditemukan.'); }
     go('product.php?id=' . $pid . '#ulasan');
 }
 shop_remember_view($pid);
@@ -50,18 +90,31 @@ $seller->execute([$p['seller_id']]); $seller = $seller->fetch();
 $dist = array_fill(1, 5, 0);
 foreach ($pdo->query("SELECT rating, COUNT(*) n FROM product_reviews WHERE product_id = $pid AND status = 'published' GROUP BY rating")->fetchAll() as $r) { $dist[(int)$r['rating']] = (int)$r['n']; }
 $withText = (int)$pdo->query("SELECT COUNT(*) FROM product_reviews WHERE product_id = $pid AND status = 'published' AND review IS NOT NULL AND review <> ''")->fetchColumn();
-$fRating = (int)($_GET['r'] ?? 0); $fText = !empty($_GET['c']); $fSort = in_array($_GET['s'] ?? '', ['new', 'high', 'low'], true) ? $_GET['s'] : 'new';
+$fRating = (int)($_GET['r'] ?? 0); $fText = !empty($_GET['c']); $fPhoto = !empty($_GET['ph']); $fSort = in_array($_GET['s'] ?? '', ['new', 'high', 'low'], true) ? $_GET['s'] : 'new';
 $page = max(1, (int)($_GET['page'] ?? 1)); $perPage = 5;
 $w = "r.product_id = ? AND r.status = 'published'"; $a = [$pid];
 if ($fRating >= 1 && $fRating <= 5) { $w .= ' AND r.rating = ?'; $a[] = $fRating; }
 if ($fText) { $w .= " AND r.review IS NOT NULL AND r.review <> ''"; }
+if ($fPhoto) { $w .= " AND EXISTS (SELECT 1 FROM review_images ri WHERE ri.review_id = r.id AND ri.status = 'approved')"; }
 $total = $pdo->prepare("SELECT COUNT(*) FROM product_reviews r WHERE $w"); $total->execute($a); $total = (int)$total->fetchColumn();
 $order = ['new' => 'r.created_at DESC', 'high' => 'r.rating DESC, r.created_at DESC', 'low' => 'r.rating ASC, r.created_at DESC'][$fSort];
 $off = ($page - 1) * $perPage;
 $rv = $pdo->prepare("SELECT r.*, u.name uname, oi.color, oi.size FROM product_reviews r JOIN users u ON u.id = r.user_id LEFT JOIN order_items oi ON oi.id = r.order_item_id WHERE $w ORDER BY $order LIMIT $perPage OFFSET $off");
 $rv->execute($a); $reviews = $rv->fetchAll();
+$revImgs = [];
+if ($reviews) {
+    $rids = implode(',', array_map('intval', array_column($reviews, 'id')));
+    $authors = array_column($reviews, 'user_id', 'id');
+    foreach ($pdo->query("SELECT * FROM review_images WHERE review_id IN ($rids) ORDER BY id")->fetchAll() as $ri) {
+        if ($ri['status'] === 'approved' || (int)$authors[(int)$ri['review_id']] === $uid) { $revImgs[(int)$ri['review_id']][] = $ri; }
+    }
+}
+$photoStrip = $pdo->prepare("SELECT ri.*, r.rating, r.created_at rcreated FROM review_images ri JOIN product_reviews r ON r.id = ri.review_id
+    WHERE r.product_id = ? AND r.status = 'published' AND ri.status = 'approved' ORDER BY ri.id DESC LIMIT 40");
+$photoStrip->execute([$pid]); $photoStrip = $photoStrip->fetchAll();
+$photoReviewCount = (int)$pdo->query("SELECT COUNT(DISTINCT r.id) FROM review_images ri JOIN product_reviews r ON r.id = ri.review_id WHERE r.product_id = $pid AND r.status = 'published' AND ri.status = 'approved'")->fetchColumn();
 $pages = max(1, (int)ceil($total / $perPage));
-$qs = static fn(array $over = []) => 'product.php?' . http_build_query(array_filter(array_merge(['id' => $pid, 'r' => $fRating ?: null, 'c' => $fText ? 1 : null, 's' => $fSort !== 'new' ? $fSort : null], $over), static fn($x) => $x !== null && $x !== '')) . '#ulasan';
+$qs = static fn(array $over = []) => 'product.php?' . http_build_query(array_filter(array_merge(['id' => $pid, 'r' => $fRating ?: null, 'c' => $fText ? 1 : null, 'ph' => $fPhoto ? 1 : null, 's' => $fSort !== 'new' ? $fSort : null], $over), static fn($x) => $x !== null && $x !== '')) . '#ulasan';
 
 $eligible = [];
 if ($canBuy) {
@@ -115,7 +168,7 @@ $cartQty = 0;
 $cartMap = $pdo->prepare('SELECT variation_id, quantity FROM cart_items WHERE user_id = ?'); $cartMap->execute([$uid]);
 $inCart = []; foreach ($cartMap->fetchAll() as $r) { $inCart[(int)$r['variation_id']] = (int)$r['quantity']; }
 
-$js = ['vars' => $p['vars'], 'inCart' => $inCart, 'cat' => $p['cat']];
+$js = ['vars' => $p['vars'], 'inCart' => $inCart, 'cat' => $p['cat'], 'gallery' => $galJs, 'name' => $p['name']];
 $pageTitle = $p['name'];
 $pageKicker = $p['cat'];
 include 'layout_top.php';
@@ -124,12 +177,20 @@ include 'layout_top.php';
 
 <section class="pd" id="pd" data-js='<?= e(json_encode($js, JSON_UNESCAPED_UNICODE)) ?>'>
     <div class="pd-gallery">
+        <?php $initVar = null; foreach ($p['vars'] as $iv) { if ($iv['stock'] > 0) { $initVar = $iv; break; } } $initVar = $initVar ?? $p['vars'][0]; $initList = $galFor($initVar['color']); $g0 = $initList[0] ?? null; ?>
         <div class="pd-main" id="mainVis">
             <?= garment_svg($p['cat'], $p['lead']['color'], $p['name']) ?>
+            <?php if ($g0): ?><?= img_tag(['file_key' => $g0['file_key'], 'width' => $g0['width'], 'height' => $g0['height'], 'dominant_color' => $g0['dominant_color']], $g0['alt_text'] ?: $p['name'], ['size' => 'md', 'sizes' => '(max-width: 900px) 92vw, 520px', 'eager' => true]) ?>
+            <?php endif; ?>
             <img id="mainImg" alt="<?= e($p['name']) ?>" hidden>
-            <?php if ($p['sold30'] >= 10): ?><span class="pill hot" style="position:absolute;top:14px;left:14px">Laris minggu ini</span><?php endif; ?>
+            <button type="button" class="pd-nav prev" id="gPrev" aria-label="Foto sebelumnya" hidden>‹</button>
+            <button type="button" class="pd-nav next" id="gNext" aria-label="Foto berikutnya" hidden>›</button>
+            <span class="pd-counter" id="gCount" hidden></span>
+            <button type="button" class="pd-zoom" id="gZoom" aria-label="Perbesar foto" hidden><?= icon('search', 'sm') ?></button>
+            <?php if ($p['sold30'] >= 10): ?><span class="pill hot" style="position:absolute;top:14px;left:14px;z-index:2">Laris minggu ini</span><?php endif; ?>
         </div>
-        <div class="pd-thumbs" id="thumbs" role="tablist" aria-label="Pilih warna">
+        <div class="pd-photos" id="photoThumbs" role="group" aria-label="Foto produk" hidden></div>
+        <div class="pd-thumbs" id="thumbs" role="tablist" aria-label="Pilih warna"<?= $gallery ? ' hidden' : '' ?>>
             <?php foreach ($colors as $cn => $hex): $cv = null; foreach ($p['vars'] as $v) { if ($v['color'] === $cn) { $cv = $v; break; } } ?>
                 <button type="button" class="thumb" data-color="<?= e($cn) ?>" title="<?= e($cn) ?>"><?= product_visual($cv['image'], $p['cat'], $cn, $p['name'] . ' ' . $cn) ?></button>
             <?php endforeach; ?>
@@ -203,8 +264,16 @@ include 'layout_top.php';
         <div class="rev-score"><b><?= $p['avg'] !== null ? number_format($p['avg'], 1, ',', '') : '–' ?></b><span class="stars big"><?= $p['avg'] !== null ? str_repeat('★', (int)round($p['avg'])) . str_repeat('☆', 5 - (int)round($p['avg'])) : '☆☆☆☆☆' ?></span><small class="muted"><?= (int)$p['n'] ?> ulasan</small></div>
         <div class="rev-bars"><?php for ($s = 5; $s >= 1; $s--): $pct = $p['n'] ? $dist[$s] / $p['n'] * 100 : 0; ?><a href="<?= e($qs(['r' => $s, 'page' => null])) ?>" class="<?= $fRating === $s ? 'on' : '' ?>"><span><?= $s ?> ★</span><i><em style="width:<?= round($pct) ?>%"></em></i><span><?= (int)$dist[$s] ?></span></a><?php endfor; ?></div>
     </div>
+    <?php if ($photoStrip): $shown = array_slice($photoStrip, 0, 8); $more = count($photoStrip) - count($shown); ?>
+    <div class="rv-strip" aria-label="Foto dari pembeli"><b>Foto dari pembeli</b>
+        <div class="rv-strip-row"><?php foreach ($photoStrip as $i => $ph): $vis = $i < 8; ?>
+            <button type="button" class="rv-th<?= $vis ? '' : ' rv-hide' ?>" style="background:<?= e($ph['dominant_color'] ?: '#eee') ?>" data-lb-group="rv-all" data-lb-src="<?= e(img_url($ph['file_key'], 'lg')) ?>" data-lb-alt="Foto ulasan pembeli" data-lb-color="<?= e($ph['dominant_color']) ?>" data-lb-caption="<?= e(str_repeat('★', (int)$ph['rating']) . ' · ' . date('d M Y', strtotime($ph['rcreated']))) ?>">
+                <img src="<?= e(img_url($ph['file_key'], 'sm')) ?>" alt="Foto ulasan pembeli" loading="lazy" width="96" height="96"><?php if ($vis && $i === 7 && $more > 0): ?><span class="rv-more">+<?= $more ?></span><?php endif; ?></button>
+        <?php endforeach; ?></div></div>
+    <?php endif; ?>
     <div class="chips" style="margin-top:14px">
-        <a class="chip <?= !$fRating && !$fText ? 'on' : '' ?>" href="<?= e('product.php?id=' . $pid . '#ulasan') ?>">Semua</a>
+        <a class="chip <?= !$fRating && !$fText && !$fPhoto ? 'on' : '' ?>" href="<?= e('product.php?id=' . $pid . '#ulasan') ?>">Semua</a>
+        <?php if ($photoReviewCount): ?><a class="chip <?= $fPhoto ? 'on' : '' ?>" href="<?= e($qs(['ph' => $fPhoto ? null : 1, 'page' => null])) ?>"><?= icon('camera', 'sm') ?> Dengan foto (<?= $photoReviewCount ?>)</a><?php endif; ?>
         <a class="chip <?= $fText ? 'on' : '' ?>" href="<?= e($qs(['c' => $fText ? null : 1, 'page' => null])) ?>">Dengan komentar (<?= $withText ?>)</a>
         <?php foreach ([5, 4, 3, 2, 1] as $s): ?><a class="chip <?= $fRating === $s ? 'on' : '' ?>" href="<?= e($qs(['r' => $fRating === $s ? null : $s, 'page' => null])) ?>"><?= $s ?> ★ (<?= (int)$dist[$s] ?>)</a><?php endforeach; ?>
         <span class="spacer"></span>
@@ -212,12 +281,17 @@ include 'layout_top.php';
     </div>
 
     <?php if ($eligible): ?>
-    <form method="post" class="review-form"><?= csrf_field() ?><input type="hidden" name="action" value="review">
+    <form method="post" class="review-form" enctype="multipart/form-data" id="rvForm"><?= csrf_field() ?><input type="hidden" name="action" value="review">
         <b>Bagikan pengalaman Anda</b>
         <div class="grid-2"><div><label>Pesanan</label><select name="order_item_id"><?php foreach ($eligible as $el): ?><option value="<?= (int)$el['id'] ?>"><?= e($el['order_number']) ?> · <?= e($el['color']) ?>/<?= e($el['size']) ?></option><?php endforeach; ?></select></div>
         <div><label>Penilaian</label><div class="star-input"><?php for ($s = 5; $s >= 1; $s--): ?><input type="radio" id="st<?= $s ?>" name="rating" value="<?= $s ?>" <?= $s === 5 ? 'checked' : '' ?>><label for="st<?= $s ?>" title="<?= $s ?> bintang">★</label><?php endfor; ?></div></div></div>
         <label>Ulasan (opsional)</label><textarea name="review" rows="3" maxlength="1500" placeholder="Bagaimana bahan, ukuran, dan kualitasnya?"></textarea>
-        <div class="action-row"><button class="btn primary sm">Kirim ulasan</button></div>
+        <label>Foto produk (opsional, maks. <?= (int)neo_config('review_max_photos', 5) ?>)</label>
+        <div class="rv-up"><label class="rv-add" for="rvFile" tabindex="0"><?= icon('camera') ?><span>Tambah foto</span></label>
+            <input type="file" id="rvFile" name="images[]" accept="image/jpeg,image/png,image/webp" multiple hidden>
+            <div class="rv-prev" id="rvPrev"></div></div>
+        <small class="muted"><?= neo_config('review_photo_moderation', true) ? 'Foto ditinjau tim kami sebelum tampil. ' : '' ?>Hindari memperlihatkan wajah, alamat, atau data pribadi. Metadata lokasi foto dihapus otomatis.</small>
+        <div class="action-row"><button class="btn primary sm" id="rvSubmit">Kirim ulasan</button></div>
     </form>
     <?php endif; ?>
 
@@ -227,7 +301,14 @@ include 'layout_top.php';
         <span class="avatar sm"><?= e(mb_strtoupper(mb_substr($r['uname'], 0, 1))) ?></span>
         <div><div class="row" style="gap:8px"><b><?= e(shop_mask_name($r['uname'])) ?></b><?php if ($r['order_item_id']): ?><span class="tag ok"><?= icon('check', 'sm') ?> Pembelian terverifikasi</span><?php endif; ?></div>
             <div class="stars"><?= str_repeat('★', (int)$r['rating']) ?><span class="off"><?= str_repeat('★', 5 - (int)$r['rating']) ?></span> <small class="muted"><?= e(date('d M Y', strtotime($r['created_at']))) ?><?= $r['color'] ? ' · Varian: ' . e($r['color'] . '/' . $r['size']) : '' ?></small></div>
-            <?php if ($r['review']): ?><p><?= nl2br(e($r['review'])) ?></p><?php endif; ?></div>
+            <?php if ($r['review']): ?><p><?= nl2br(e($r['review'])) ?></p><?php endif; ?>
+            <?php if (!empty($revImgs[(int)$r['id']])): ?><div class="rv-photos"><?php foreach ($revImgs[(int)$r['id']] as $ri): $mine = (int)$r['user_id'] === $uid; $live = img_exists($ri['file_key']); ?>
+                <?php if ($ri['status'] === 'approved' && $live): ?><button type="button" class="rv-th" style="background:<?= e($ri['dominant_color'] ?: '#eee') ?>" data-lb-group="rv-<?= (int)$r['id'] ?>" data-lb-src="<?= e(img_url($ri['file_key'], 'lg')) ?>" data-lb-alt="Foto ulasan" data-lb-color="<?= e($ri['dominant_color']) ?>" data-lb-caption="<?= e(shop_mask_name($r['uname'])) ?>"><img src="<?= e(img_url($ri['file_key'], 'sm')) ?>" alt="Foto ulasan" loading="lazy" width="96" height="96"></button>
+                <?php elseif ($mine): ?><span class="rv-th rv-own <?= e($ri['status']) ?>"><?php if ($live): ?><img src="<?= e(img_url($ri['file_key'], 'sm')) ?>" alt="" width="96" height="96"><?php endif; ?>
+                    <em><?= $ri['status'] === 'pending' ? 'Menunggu moderasi' : 'Ditolak' . ($ri['reject_reason'] ? ': ' . e($ri['reject_reason']) : '') ?></em>
+                    <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="review_photo_delete"><input type="hidden" name="image_id" value="<?= (int)$ri['id'] ?>"><button class="rv-del" aria-label="Hapus foto" onclick="return confirm('Hapus foto ini?')">×</button></form></span>
+                <?php endif; ?>
+            <?php endforeach; ?></div><?php endif; ?></div>
     </article>
     <?php endforeach; ?>
     <?php if ($pages > 1): ?><div class="pager"><?php if ($page > 1): ?><a href="<?= e($qs(['page' => $page - 1])) ?>">‹</a><?php endif; ?><?php for ($i = 1; $i <= $pages; $i++): ?><a class="<?= $i === $page ? 'on' : '' ?>" href="<?= e($qs(['page' => $i])) ?>"><?= $i ?></a><?php endfor; ?><?php if ($page < $pages): ?><a href="<?= e($qs(['page' => $page + 1])) ?>">›</a><?php endif; ?></div><?php endif; ?>
@@ -259,6 +340,53 @@ include 'layout_top.php';
   function shade(hex, f) { hex = hex.replace('#', ''); var c = [0, 2, 4].map(function (i) { return parseInt(hex.substr(i, 2), 16); }); c = c.map(function (x) { return Math.max(0, Math.min(255, Math.round(f < 0 ? x * (1 + f) : x + (255 - x) * f))); }); return '#' + c.map(function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); }
   function colorHasStock(c) { return vars.some(function (v) { return v.color === c && v.stock > 0; }); }
   function cur() { return vars.filter(function (v) { return v.color === st.color && v.size === st.size; })[0]; }
+  var gallery = data.gallery || [], gi = 0, lastColor = null, list = [], pname = data.name || '';
+  var mainImg = document.querySelector('#mainVis img:not(#mainImg)') || img;
+  function urlOf(k, s) { return k.indexOf('/') < 0 ? 'uploads/' + encodeURIComponent(k) : 'uploads/' + k + '_' + s + '.webp'; }
+  function srcsetOf(g) { if (g.key.indexOf('/') < 0) { return ''; } var p = [], seen = {}; [['sm', 320], ['md', 800], ['lg', 1600]].forEach(function (s) { var w = Math.min(g.w || s[1], s[1]); if (!seen[w]) { seen[w] = 1; p.push(urlOf(g.key, s[0]) + ' ' + w + 'w'); } }); return p.join(', '); }
+  function listFor(c) { return gallery.filter(function (g) { return g.color === c; }).concat(gallery.filter(function (g) { return !g.color; })); }
+  function buildThumbs() {
+    var box = $('photoThumbs'); box.innerHTML = '';
+    box.hidden = list.length < 2;
+    list.forEach(function (g, i) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'pth' + (i === gi ? ' on' : ''); b.setAttribute('aria-label', 'Foto ' + (i + 1) + ' dari ' + list.length);
+      b.style.background = g.dom || '#eee';
+      var im = document.createElement('img'); im.src = urlOf(g.key, 'sm'); im.alt = ''; im.loading = 'lazy'; im.width = 74; im.height = 74; b.appendChild(im);
+      b.onclick = function () { gi = i; paintMain(cur()); }; box.appendChild(b);
+    });
+  }
+  function paintMain(v) {
+    var multi = false;
+    if (gallery.length) {
+      if (st.color !== lastColor) { lastColor = st.color; list = listFor(st.color); gi = 0; buildThumbs(); }
+      if (list.length) {
+        var g = list[gi];
+        mainImg.hidden = false;
+        var nu = urlOf(g.key, 'md'); if (mainImg.getAttribute('src') !== nu) { mainImg.src = nu; var ss = srcsetOf(g); if (ss) { mainImg.srcset = ss; mainImg.sizes = '(max-width: 900px) 92vw, 520px'; } else { mainImg.removeAttribute('srcset'); } }
+        mainImg.alt = g.alt || (pname + ' ' + st.color); mainImg.style.background = g.dom || ''; mainImg.setAttribute('data-gi', gi);
+        if (g.w && g.h) { mainImg.width = g.w; mainImg.height = g.h; }
+        mainImg.removeAttribute('loading'); mainImg.removeAttribute('fetchpriority');
+        if (svg) { svg.style.display = 'none'; }
+        multi = list.length > 1;
+        document.querySelectorAll('#photoThumbs .pth').forEach(function (t, i) { t.classList.toggle('on', i === gi); });
+        $('gCount').textContent = (gi + 1) + ' / ' + list.length;
+        [gi + 1, gi - 1].forEach(function (n) { if (list[n]) { (new Image()).src = urlOf(list[n].key, 'md'); } });
+        $('gZoom').hidden = false;
+      } else { $('gZoom').hidden = true; legacyMain(v); }
+    } else { legacyMain(v); }
+    $('gPrev').hidden = $('gNext').hidden = $('gCount').hidden = !multi;
+  }
+  function legacyMain(v) {
+    $('photoThumbs').hidden = true;
+    var im = mainImg;
+    if (v.image && gallery.length === 0) { im.src = urlOf(v.image, 'md'); im.hidden = false; if (svg) svg.style.display = 'none'; }
+    else { im.hidden = true; if (svg) { svg.style.display = ''; svg.style.setProperty('--gf', v.hex); svg.style.setProperty('--gh', shade(v.hex, 0.22)); svg.style.setProperty('--ge', shade(v.hex, -0.28)); } }
+  }
+  function step(d) { if (list.length > 1) { gi = (gi + d + list.length) % list.length; paintMain(cur()); } }
+  function openLb() {
+    if (!list.length || !window.NeoMedia) { return; }
+    NeoMedia.openLightbox(list.map(function (g, i) { return { src: urlOf(g.key, 'lg'), alt: g.alt || pname, caption: (g.color ? g.color + ' · ' : '') + (i + 1) + ' / ' + list.length, color: g.dom }; }), gi);
+  }
   function render() {
     var sw = $('swatches'); sw.innerHTML = '';
     colors.forEach(function (c) {
@@ -283,8 +411,7 @@ include 'layout_top.php';
       note.className = 'stock-note ' + (v.stock <= 0 ? 'out' : v.stock <= 5 ? 'low' : 'ok');
       note.textContent = v.stock <= 0 ? 'Stok habis' : (v.stock <= 5 ? 'Tersisa ' + v.stock + ' unit' : 'Tersedia ' + v.stock + ' unit') + (inCart[v.id] ? ' · ' + inCart[v.id] + ' di keranjang Anda' : '');
       var off = v.stock <= 0 || max <= 0; if (add) add.disabled = off; if (buy) buy.disabled = off;
-      if (v.image) { img.src = 'uploads/' + encodeURIComponent(v.image); img.hidden = false; if (svg) svg.style.display = 'none'; }
-      else { img.hidden = true; if (svg) { svg.style.display = ''; svg.style.setProperty('--gf', v.hex); svg.style.setProperty('--gh', shade(v.hex, 0.22)); svg.style.setProperty('--ge', shade(v.hex, -0.28)); } }
+      paintMain(v);
     }
   }
   function pickColor(name) {
@@ -299,7 +426,41 @@ include 'layout_top.php';
   // tab aktif mengikuti posisi gulir
   var tabs = document.querySelectorAll('#pdTabs a'), targets = [].map.call(tabs, function (a) { return document.querySelector(a.getAttribute('href')); });
   window.addEventListener('scroll', function () { var y = window.scrollY + 140, idx = 0; targets.forEach(function (t, i) { if (t && t.offsetTop <= y) idx = i; }); tabs.forEach(function (a, i) { a.classList.toggle('on', i === idx); }); }, { passive: true });
+  /* ---------- unggah foto ulasan: kompres, pratinjau, hapus ---------- */
+  (function () {
+    var inp = document.getElementById('rvFile'); if (!inp) { return; }
+    var MAXP = <?= (int)neo_config('review_max_photos', 5) ?>, picked = [], prev = document.getElementById('rvPrev'), form = document.getElementById('rvForm');
+    function sync() { if (!window.DataTransfer) { return; } var dt = new DataTransfer(); picked.forEach(function (f) { dt.items.add(f); }); inp.files = dt.files; }
+    function draw() {
+      prev.innerHTML = '';
+      picked.forEach(function (f, i) {
+        var d = document.createElement('div'); d.className = 'rv-pv'; var im = document.createElement('img'); im.alt = ''; im.src = URL.createObjectURL(f); im.onload = function () { URL.revokeObjectURL(im.src); };
+        var x = document.createElement('button'); x.type = 'button'; x.className = 'rv-del'; x.textContent = '×'; x.setAttribute('aria-label', 'Hapus foto ' + (i + 1)); x.onclick = function () { picked.splice(i, 1); sync(); draw(); };
+        d.appendChild(im); d.appendChild(x); prev.appendChild(d);
+      });
+      var add = document.querySelector('.rv-add'); if (add) { add.style.display = picked.length >= MAXP ? 'none' : ''; }
+    }
+    inp.addEventListener('change', function () {
+      var list = [].slice.call(inp.files).filter(function (f) { return /^image\/(jpeg|png|webp)$/.test(f.type); }).slice(0, MAXP - picked.length);
+      if (!window.NeoMedia || !window.DataTransfer) { return; }
+      Promise.all(list.map(function (f) { return NeoMedia.compress(f, { max: 1800 }); })).then(function (out) { picked = picked.concat(out).slice(0, MAXP); sync(); draw(); });
+    });
+    var addLbl = document.querySelector('.rv-add'); if (addLbl) { addLbl.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inp.click(); } }); }
+    if (form) { form.addEventListener('submit', function () { var b = document.getElementById('rvSubmit'); if (b) { b.disabled = true; b.textContent = picked.length ? 'Mengunggah foto…' : 'Mengirim…'; } }); }
+  })();
+  $('gPrev').onclick = function (e) { e.stopPropagation(); step(-1); };
+  $('gNext').onclick = function (e) { e.stopPropagation(); step(1); };
+  $('gZoom').onclick = function (e) { e.stopPropagation(); openLb(); };
+  var mv = $('mainVis'), tx0 = null;
+  mv.addEventListener('click', function (e) { if (!e.target.closest('button') && !mainImg.hidden) { openLb(); } });
+  mv.addEventListener('touchstart', function (e) { tx0 = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
+  mv.addEventListener('touchend', function (e) { if (tx0 === null) { return; } var dx = e.changedTouches[0].clientX - tx0; tx0 = null; if (Math.abs(dx) > 45) { step(dx < 0 ? 1 : -1); } });
+  if (window.matchMedia && window.matchMedia('(hover: hover)').matches) {
+    mv.addEventListener('mousemove', function (e) { if (mainImg.hidden) { return; } var r = mv.getBoundingClientRect(); mainImg.style.transformOrigin = ((e.clientX - r.left) / r.width * 100) + '% ' + ((e.clientY - r.top) / r.height * 100) + '%'; mv.classList.add('zoomable'); });
+    mv.addEventListener('mouseleave', function () { mv.classList.remove('zoomable'); mainImg.style.transformOrigin = '50% 50%'; });
+  }
   render();
 })();
 </script>
+<script src="assets/media.js" defer></script>
 <?php include 'layout_bottom.php'; ?>

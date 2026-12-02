@@ -4,7 +4,7 @@ require_once 'functions.php';
 $u = login_required($pdo);
 
 $rows = $pdo->query("SELECT p.id pid, p.name, p.description, p.created_at, c.name category, b.name brand,
-        v.id vid, v.sku, v.color, v.size, v.price, v.stock, v.image
+        v.id vid, v.sku, v.color, v.size, v.price, v.stock, " . sql_variation_image('v') . " AS image
     FROM products p
     JOIN product_variations v ON v.product_id = p.id AND v.is_active = 1
     LEFT JOIN product_categories pc ON pc.product_id = p.id LEFT JOIN categories c ON c.id = pc.category_id
@@ -56,7 +56,8 @@ include 'layout_top.php';
     <article class="p-card" data-name="<?= e(mb_strtolower($p['name'] . ' ' . $p['cat'] . ' ' . ($p['brand'] ?? ''))) ?>" data-cat="<?= e($p['cat']) ?>" data-price="<?= min($prices) ?>" data-sold="<?= (int)$p['sold'] ?>" data-new="<?= strtotime($p['created']) ?>" data-stock="<?= (int)$totalStock ?>" data-product='<?= e(json_encode($data, JSON_UNESCAPED_UNICODE)) ?>'>
         <div class="visual">
             <div class="p-badges"><?php if ($hot): ?><span class="pill hot">Terlaris</span><?php endif; ?><?php if ($isNew): ?><span class="pill new">Baru</span><?php endif; ?><?php if ($totalStock <= 0): ?><span class="pill warn">Habis</span><?php endif; ?></div>
-            <a class="vis-link" href="product.php?id=<?= (int)$p['id'] ?>" aria-label="Lihat <?= e($p['name']) ?>"><?= garment_svg($p['cat'], $p['vars'][0]['color'], $p['name']) ?></a>
+            <?php $lead = null; foreach ($p['vars'] as $lv) { if ($lv['stock'] > 0) { $lead = $lv; break; } } $lead = $lead ?? $p['vars'][0]; $hasPhoto = $lead['image'] && img_exists($lead['image']); ?>
+            <a class="vis-link" href="product.php?id=<?= (int)$p['id'] ?>" aria-label="Lihat <?= e($p['name']) ?>"><?= $hasPhoto ? product_visual($lead['image'], $p['cat'], $lead['color'], $p['name']) : '' ?><?= garment_svg($p['cat'], $lead['color'], $p['name']) ?></a>
         </div>
         <div class="p-body">
             <span class="p-cat"><?= e($p['cat']) ?><?= $p['brand'] ? ' · ' . e($p['brand']) : '' ?></span>
@@ -78,6 +79,7 @@ include 'layout_top.php';
 <script>
 (function () {
   var fmt = function (n) { return 'Rp ' + Math.round(n).toLocaleString('id-ID'); };
+  var photoUrls = function (k) { return k.indexOf('/') < 0 ? { src: 'uploads/' + encodeURIComponent(k), srcset: '' } : { src: 'uploads/' + k + '_md.webp', srcset: 'uploads/' + k + '_sm.webp 320w, uploads/' + k + '_md.webp 800w' }; };
   var cards = [].slice.call(document.querySelectorAll('.p-card'));
   cards.forEach(function (card) {
     var data = JSON.parse(card.getAttribute('data-product'));
@@ -106,6 +108,13 @@ include 'layout_top.php';
         note.className = 'stock-note ' + (cur.stock <= 0 ? 'out' : cur.stock <= 5 ? 'low' : 'ok');
         note.textContent = cur.stock <= 0 ? 'Stok habis' : cur.stock <= 5 ? 'Sisa ' + cur.stock + ' unit' : 'Stok tersedia';
       } else { price.textContent = fmt(Math.min.apply(null, vars.map(function (v) { return v.price; }))); hid.value = ''; btn.disabled = true; note.className = 'stock-note out'; note.textContent = 'Stok habis'; }
+      var cimg = (vars.filter(function (v) { return v.color === state.color && v.image; })[0] || {}).image, photo = card.querySelector('.vis-link img'), gsvg = card.querySelector('.garment-svg');
+      if (cimg) {
+        var u = photoUrls(cimg);
+        if (!photo) { photo = document.createElement('img'); photo.loading = 'lazy'; photo.decoding = 'async'; photo.alt = card.querySelector('.p-name a').textContent; card.querySelector('.vis-link').insertBefore(photo, card.querySelector('.vis-link').firstChild); }
+        if (photo.getAttribute('src') !== u.src) { photo.src = u.src; if (u.srcset) { photo.srcset = u.srcset; photo.sizes = '(max-width: 700px) 50vw, 300px'; } else { photo.removeAttribute('srcset'); } }
+        photo.hidden = false; if (gsvg) { gsvg.style.display = 'none'; }
+      } else { if (photo) { photo.hidden = true; } if (gsvg) { gsvg.style.display = ''; } }
       var svg = card.querySelector('.garment-svg');
       if (svg && state.color) { var hx = (colors.filter(function (c) { return c.name === state.color; })[0] || {}).hex; if (hx) { svg.style.setProperty('--gf', hx); svg.style.setProperty('--gh', shade(hx, 0.22)); svg.style.setProperty('--ge', shade(hx, -0.28)); } }
     }

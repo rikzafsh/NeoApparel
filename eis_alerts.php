@@ -34,14 +34,14 @@ include __DIR__ . '/layout_top.php';
 ?>
 <header class="page-header"><div><div class="eyebrow">EIS / PERINGATAN</div><h1>Peringatan eksekutif</h1><p class="muted">Gabungan KPI merah, kesimpulan sistem pakar bertingkat tinggi, dan kegagalan kualitas data.</p></div></header>
 <nav class="eis-tabs"><?php foreach (['active' => 'Aktif', 'open' => 'Baru', 'acknowledged' => 'Diakui', 'resolved' => 'Selesai', 'dismissed' => 'Diabaikan', 'all' => 'Semua'] as $f => $l): ?><a class="<?= $f === $filter ? 'active' : '' ?>" href="?s=<?= e($f) ?>"><?= e($l) ?><?= isset($cnt[$f]) ? ' (' . (int)$cnt[$f] . ')' : '' ?></a><?php endforeach; ?></nav>
-<section class="panel-card"><div class="table-wrap"><table class="data-table"><thead><tr><th>Tingkat</th><th>Peringatan</th><th>Sumber</th><th>Muncul</th><th>Status</th><th>Tindakan</th></tr></thead><tbody>
+<section class="panel-card"><div class="table-wrap"><table class="data-table eis-stack"><thead><tr><th>Tingkat</th><th>Peringatan</th><th>Sumber</th><th>Muncul</th><th>Status</th><th>Tindakan</th></tr></thead><tbody>
 <?php foreach ($rows as $a): $open = in_array($a['status'], ['open', 'acknowledged'], true); ?>
-<tr><td><span class="sev <?= e(eis_severity_tone($a['severity'])) ?>"><?= e($a['severity']) ?></span></td>
+<tr><td data-label="Tingkat"><span class="sev <?= e(eis_severity_tone($a['severity'])) ?>"><?= e($a['severity']) ?></span></td>
 <td><strong><?= e($a['title']) ?></strong><span class="table-secondary"><?= e(mb_strimwidth((string)$a['message'], 0, 220, '…')) ?></span><?php if ($a['resolution_note']): ?><span class="table-secondary">Catatan: <?= e($a['resolution_note']) ?></span><?php endif; ?></td>
-<td><?= e($srcName[$a['source_type']] ?? $a['source_type']) ?><?php if ($a['kpi_code']): ?><span class="table-secondary"><a class="text-link" href="eis_kpi.php?code=<?= e($a['kpi_code']) ?>"><?= e($a['kpi_name']) ?></a></span><?php endif; ?></td>
-<td><?= e(fmt_dt($a['raised_at'])) ?></td>
-<td><span class="status-pill <?= ['open' => 'warning', 'acknowledged' => 'neutral', 'resolved' => 'success', 'dismissed' => 'neutral'][$a['status']] ?>"><?= e(['open' => 'Baru', 'acknowledged' => 'Diakui', 'resolved' => 'Selesai', 'dismissed' => 'Diabaikan'][$a['status']]) ?></span></td>
-<td><?php if ($open): ?><form method="post" class="actions" style="flex-wrap:nowrap"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$a['id'] ?>"><input name="note" placeholder="Catatan (opsional)" maxlength="500" style="width:140px;padding:6px 8px;font-size:11px">
+<td data-label="Sumber"><?= e($srcName[$a['source_type']] ?? $a['source_type']) ?><?php if ($a['kpi_code']): ?><span class="table-secondary"><a class="text-link" href="eis_kpi.php?code=<?= e($a['kpi_code']) ?>"><?= e($a['kpi_name']) ?></a></span><?php endif; ?></td>
+<td data-label="Muncul"><?= e(fmt_dt($a['raised_at'])) ?></td>
+<td data-label="Status"><span class="status-pill <?= ['open' => 'warning', 'acknowledged' => 'neutral', 'resolved' => 'success', 'dismissed' => 'neutral'][$a['status']] ?>"><?= e(['open' => 'Baru', 'acknowledged' => 'Diakui', 'resolved' => 'Selesai', 'dismissed' => 'Diabaikan'][$a['status']]) ?></span></td>
+<td data-label="Tindakan"><?php if ($open): ?><form method="post" class="actions" style="flex-wrap:nowrap"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$a['id'] ?>"><input name="note" placeholder="Catatan (opsional)" maxlength="500" style="width:140px;padding:6px 8px;font-size:11px">
 <?php if ($a['status'] === 'open'): ?><button class="eis-mini-btn" name="do" value="ack">Akui</button><?php endif; ?><button class="eis-mini-btn" name="do" value="resolve">Selesai</button><button class="eis-mini-btn danger" name="do" value="dismiss">Abaikan</button></form><?php else: ?>—<?php endif; ?></td></tr>
 <?php endforeach; if (!$rows): ?><tr><td colspan="6" class="center muted">Tidak ada peringatan pada filter ini.</td></tr><?php endif; ?>
 </tbody></table></div><div class="status-caption">Peringatan yang kondisinya sudah pulih ditutup otomatis oleh pipeline; "Abaikan" tidak akan muncul lagi untuk kondisi yang sama dalam periode yang sama.</div></section>

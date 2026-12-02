@@ -17,7 +17,7 @@ function shop_products(PDO $pdo, array $f = []): array
     if (!empty($f['category'])) { $where[] = 'c.name = ?'; $args[] = (string)$f['category']; }
     if (!empty($f['exclude'])) { $where[] = 'p.id NOT IN (' . implode(',', array_map('intval', $f['exclude'])) . ')'; }
     $st = $pdo->prepare("SELECT p.id pid, p.name, p.description, p.created_at, p.seller_id, su.name seller_name, c.name category, b.name brand,
-            v.id vid, v.sku, v.color, v.size, v.price, v.stock, v.image, v.weight_gram
+            v.id vid, v.sku, v.color, v.size, v.price, v.stock, " . sql_variation_image('v') . " AS image, v.weight_gram
         FROM products p
         JOIN product_variations v ON v.product_id = p.id AND v.is_active = 1
         JOIN users su ON su.id = p.seller_id

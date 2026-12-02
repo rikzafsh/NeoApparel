@@ -37,6 +37,12 @@
             if ($mgmt) { $ops[] = ['Persetujuan', 'approvals.php', 'shield', 'Approval dokumen', ['approvals.php']]; }
             $ops[] = ['Notifikasi', 'notifications.php', 'bell', 'Pemberitahuan sistem', ['notifications.php']];
         }
+        if (has_any(['seller', 'manager', 'admin'])) { $ops[] = ['Galeri produk', 'product_media.php', 'image', 'Foto produk per warna', ['product_media.php']]; }
+        if ($mgmt) {
+            $pendPhotos = 0;
+            try { $pendPhotos = (int)$pdo->query("SELECT COUNT(*) FROM review_images WHERE status = 'pending'")->fetchColumn(); } catch (Throwable $e) { /* tabel belum dimigrasi */ }
+            $ops[] = ['Moderasi foto ulasan', 'review_photos.php', 'camera', 'Setujui foto dari pembeli', ['review_photos.php'], $pendPhotos];
+        }
         if ($admin) { $ops[] = ['Pengguna & peran', 'users.php', 'users', 'Akun buyer dan karyawan', ['users.php']]; }
         $G['ops'] = ['Operasional', 'clipboard', $ops];
         $es = [['Pusat Pakar', 'es_dashboard.php', 'cpu', 'Kesimpulan & rekomendasi otomatis', ['es_dashboard.php', 'es_inference.php'], $esOpen]];

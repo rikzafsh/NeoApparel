@@ -113,7 +113,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$s = $pdo->prepare("SELECT c.id cart_id, c.quantity, v.*, p.name product_name, (SELECT c2.name FROM product_categories pc JOIN categories c2 ON c2.id = pc.category_id WHERE pc.product_id = p.id LIMIT 1) category
+$s = $pdo->prepare("SELECT c.id cart_id, c.quantity, v.*, " . sql_variation_image('v') . " AS image, p.name product_name, (SELECT c2.name FROM product_categories pc JOIN categories c2 ON c2.id = pc.category_id WHERE pc.product_id = p.id LIMIT 1) category
     FROM cart_items c JOIN product_variations v ON v.id = c.variation_id JOIN products p ON p.id = v.product_id WHERE c.user_id = ? ORDER BY c.id DESC");
 $s->execute([$uid]); $rows = $s->fetchAll();
 $sub = 0.0; foreach ($rows as $r) $sub += $r['price'] * $r['quantity'];

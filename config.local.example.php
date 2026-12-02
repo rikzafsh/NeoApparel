@@ -10,4 +10,7 @@ return [
     'db_pass'     => '',
     'timezone'    => 'Asia/Jakarta',
     'debug'       => false,
+    // Foto ulasan: true = tampil setelah disetujui manager/admin (disarankan); false = langsung tampil.
+    'review_photo_moderation' => true,
+    'review_max_photos'       => 5,
 ];

@@ -154,8 +154,7 @@ include 'layout_top.php';
     <form method="post" enctype="multipart/form-data"><?= csrf_field() ?><input type="hidden" name="action" value="variation"><input type="hidden" name="product_id" value="<?= (int)$pid ?>"><input type="hidden" name="id" value="<?= (int)($editV['id'] ?? 0) ?>">
         <div class="grid-3"><div><label>SKU</label><input name="sku" required value="<?= e($editV['sku'] ?? '') ?>"></div><div><label>Warna</label><input name="color" value="<?= e($editV['color'] ?? '') ?>" placeholder="Hitam, Navy, Krem…"></div><div><label>Ukuran</label><input name="size" value="<?= e($editV['size'] ?? '') ?>" placeholder="S, M, L / 30, 32"></div></div>
         <div class="grid-3"><div><label>Harga (Rp)</label><input type="number" min="0" step="500" name="price" required value="<?= e($editV['price'] ?? $selected['base_price']) ?>"></div><div><label>Stok</label><input type="number" min="0" name="stock" required value="<?= e($editV['stock'] ?? 0) ?>"></div><div><label>Berat (gram)</label><input type="number" min="0" name="weight_gram" value="<?= e($editV['weight_gram'] ?? '') ?>"></div></div>
-        <label>Foto (opsional, JPG/PNG/WEBP maks 3 MB)</label><input type="file" name="image" accept=".jpg,.jpeg,.png,.webp">
-        <p class="muted small">Tanpa foto, katalog menampilkan ilustrasi otomatis sesuai kategori dan warna.</p>
+        <p class="muted small"><?= icon('image', 'sm') ?> Foto produk dikelola di <a class="text-link" href="product_media.php?product_id=<?= (int)$pid ?>">Galeri produk</a> (banyak foto, urutan, dan foto per warna).</p>
         <div class="action-row"><button class="btn primary"><?= $editV ? 'Simpan perubahan' : 'Tambah variasi' ?></button><?php if ($editV): ?><a class="btn ghost" href="products.php?product_id=<?= (int)$pid ?>">Batal</a><?php endif; ?></div>
     </form>
 </div>
@@ -190,7 +189,7 @@ include 'layout_top.php';
     <?php foreach ($products as $p): ?><tr>
         <td><b><?= e($p['name']) ?></b></td><td><?= e($p['seller_name']) ?></td><td><?= e($p['categories'] ?: '-') ?></td><td><?= (int)$p['variation_count'] ?></td><td><?= (int)$p['total_stock'] ?></td>
         <td><?= $p['is_active'] ? badge('paid', 'Aktif') : badge('cancelled', 'Nonaktif') ?></td>
-        <td class="actions"><a class="btn-sm primary" href="products.php?product_id=<?= (int)$p['id'] ?>">Variasi</a><a class="btn-sm" href="products.php?edit=<?= (int)$p['id'] ?>">Edit</a>
+        <td class="actions"><a class="btn-sm primary" href="products.php?product_id=<?= (int)$p['id'] ?>">Variasi</a><a class="btn-sm" href="product_media.php?product_id=<?= (int)$p['id'] ?>"><?= icon('image', 'sm') ?> Foto</a><a class="btn-sm" href="products.php?edit=<?= (int)$p['id'] ?>">Edit</a>
             <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="toggle_product"><input type="hidden" name="id" value="<?= (int)$p['id'] ?>"><button class="btn-sm" type="submit"><?= $p['is_active'] ? 'Nonaktifkan' : 'Aktifkan' ?></button></form></td>
     </tr><?php endforeach; ?>
     </tbody></table></div>
