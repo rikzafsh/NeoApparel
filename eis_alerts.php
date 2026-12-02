@@ -5,7 +5,7 @@ $user = need_role($pdo, ['manager', 'admin']);
 $eis = $pdoEis ?? null;
 if (!$eis) { go('eis_dashboard.php'); }
 
-$filter = in_array($_GET['s'] ?? '', ['open', 'acknowledged', 'resolved', 'dismissed', 'all'], true) ? $_GET['s'] : 'active';
+$filter = in_array(eis_get('s'), ['open', 'acknowledged', 'resolved', 'dismissed', 'all'], true) ? eis_get('s') : 'active';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     check_csrf();
     $id = (int)($_POST['id'] ?? 0);

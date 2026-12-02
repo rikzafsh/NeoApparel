@@ -7,7 +7,7 @@ $u = login_required($pdo);
 $uid = (int)$u['id'];
 $pid = (int)($_GET['id'] ?? 0);
 $list = shop_products($pdo, ['id' => $pid]);
-if (!$list) { flash('error', 'Produk tidak ditemukan atau sudah tidak dijual.'); go('catalog.php'); }
+if ($pid <= 0 || !isset($list[$pid])) { flash('error', 'Produk tidak ditemukan atau sudah tidak dijual.'); go('catalog.php'); }
 $p = $list[$pid];
 $canBuy = has_role('customer');
 

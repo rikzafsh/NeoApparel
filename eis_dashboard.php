@@ -18,15 +18,15 @@ $roles = $_SESSION['roles'] ?? [];
 $dashboards = eis_user_dashboards($eis, $roles);
 $byCode = [];
 foreach ($dashboards as $d) { $byCode[$d['code']] = $d; }
-$cur = $byCode[$_GET['d'] ?? ''] ?? null;
+$cur = $byCode[eis_get('d')] ?? null;
 if (!$cur) {
     foreach ($dashboards as $d) { if ($d['is_default']) { $cur = $d; break; } }
     $cur = $cur ?? ($dashboards[0] ?? null);
 }
 
-$type = isset(EIS_PERIOD_TYPES[$_GET['pt'] ?? '']) ? $_GET['pt'] : 'month';
+$type = isset(EIS_PERIOD_TYPES[(string)eis_get('pt')]) ? (string)$_GET['pt'] : 'month';
 $latest = eis_latest_period($eis, $type);
-$start = isset($_GET['ps']) && eis_valid_date((string)$_GET['ps']) ? eis_period_bounds($type, $_GET['ps'])[0] : ($latest ?? eis_period_bounds($type, date('Y-m-d'))[0]);
+$start = eis_valid_date(eis_get('ps')) ? eis_period_bounds($type, eis_get('ps'))[0] : ($latest ?? eis_period_bounds($type, date('Y-m-d'))[0]);
 [$start, $end] = eis_period_bounds($type, $start);
 $running = eis_period_running($end);
 $prevStart = eis_period_shift($type, $start, -1);

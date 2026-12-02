@@ -72,6 +72,9 @@ function eis_open_alert_count(): int
 const EIS_PERIOD_TYPES = ['day' => 'Harian', 'week' => 'Mingguan', 'month' => 'Bulanan', 'quarter' => 'Kuartalan', 'year' => 'Tahunan'];
 const EIS_MONTHS_ID = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 
+/** Ambil parameter GET sebagai string (array/injeksi tipe diabaikan menjadi ''). */
+function eis_get(string $k): string { $v = $_GET[$k] ?? ''; return is_string($v) ? $v : ''; }
+
 function eis_valid_date(string $d): bool
 {
     $x = DateTimeImmutable::createFromFormat('!Y-m-d', $d);

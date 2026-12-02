@@ -7,12 +7,12 @@ $eis = $pdoEis ?? null;
 if (!$eis) { go('eis_dashboard.php'); }
 
 $st = $eis->prepare('SELECT k.*, p.name AS perspective_name FROM eis_kpi_definitions k JOIN eis_perspectives p ON p.id = k.perspective_id WHERE k.code = ? AND k.is_active = 1');
-$st->execute([(string)($_GET['code'] ?? '')]);
+$st->execute([eis_get('code')]);
 $k = $st->fetch();
 if (!$k) { render_error_page(404, 'KPI tidak ditemukan', 'Kode KPI yang diminta tidak tersedia.'); }
 
-$type = isset(EIS_PERIOD_TYPES[$_GET['pt'] ?? '']) ? $_GET['pt'] : 'month';
-$anchor = isset($_GET['ps']) && eis_valid_date((string)$_GET['ps']) ? $_GET['ps'] : (eis_latest_period($eis, $type) ?? date('Y-m-d'));
+$type = isset(EIS_PERIOD_TYPES[(string)eis_get('pt')]) ? (string)$_GET['pt'] : 'month';
+$anchor = eis_valid_date(eis_get('ps')) ? eis_get('ps') : (eis_latest_period($eis, $type) ?? date('Y-m-d'));
 [$start, $end] = eis_period_bounds($type, $anchor);
 $canNote = has_any(['manager', 'admin']);
 
