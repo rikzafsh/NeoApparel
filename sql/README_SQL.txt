@@ -20,3 +20,13 @@ Kata sandi semua akun demo: NeoApparel123!
 Tanggal seed bersifat relatif terhadap waktu impor (NOW()).
 
 Catatan phpMyAdmin: install_main.sql berukuran ±0,5 MB (di bawah batas unggah bawaan 2 MB).
+
+EIS (Executive Information System) - database ketiga
+----------------------------------------------------
+  3. install_eis.sql   -> db_neo_apparel_eis (skema data mart + kerangka KPI + seed konfigurasi)
+  4. 14_etl_eis_full_load.sql -> memuat dimensi & fakta dari db_neo_apparel dan db_neo_apparel_kms
+     (WAJIB setelah install_main.sql dan install_kms.sql; ulangi kapan saja, fakta dimuat ulang penuh)
+
+Berkas sumber install_eis.sql: 04_schema_eis.sql, 13_seed_eis.sql.
+Zona waktu ETL harus sama dengan aplikasi (Asia/Jakarta, +07:00) - sudah diset di 14_etl_eis_full_load.sql.
+Rancangan lengkap & rencana penerapan: docs/EIS_Desain_dan_Rencana.md

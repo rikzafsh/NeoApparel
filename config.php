@@ -18,6 +18,7 @@ function neo_config(string $key, mixed $default = null): mixed
             'db_port'      => getenv('NEO_DB_PORT') ?: '3307',
             'db_name'      => getenv('NEO_DB_NAME') ?: 'db_neo_apparel',
             'db_kms_name'  => getenv('NEO_DB_KMS_NAME') ?: 'db_neo_apparel_kms',
+            'db_eis_name'  => getenv('NEO_DB_EIS_NAME') ?: 'db_neo_apparel_eis',
             'db_user'      => getenv('NEO_DB_USER') ?: 'root',
             'db_pass'      => getenv('NEO_DB_PASS') ?: '',
             'timezone'     => getenv('NEO_TIMEZONE') ?: 'Asia/Jakarta',

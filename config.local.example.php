@@ -5,6 +5,7 @@ return [
     'db_port'     => '3307',          // XAMPP default biasanya 3306; sesuaikan
     'db_name'     => 'db_neo_apparel',
     'db_kms_name' => 'db_neo_apparel_kms',
+    'db_eis_name' => 'db_neo_apparel_eis',   // EIS: harus berada di server MySQL yang sama dengan dua database lain (ETL lintas database)
     'db_user'     => 'root',
     'db_pass'     => '',
     'timezone'    => 'Asia/Jakarta',

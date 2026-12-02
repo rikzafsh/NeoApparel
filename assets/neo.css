@@ -782,3 +782,59 @@ body.app-body{background:#f6f5fb}
 .pd-tabs{top:calc(var(--navh,60px) + 6px)!important}
 .pd-block,.pd-rail{scroll-margin-top:calc(var(--navh,60px) + 76px)}
 @media(max-width:1500px) and (min-width:1101px){.is-staff .navlink{padding:9px 8px;font-size:12.5px;gap:5px}.is-staff .mainnav{gap:0}}
+
+/* ===== EIS (Executive Information System) ===== */
+.eis-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px;margin-bottom:16px;align-items:stretch}
+.eis-grid>*{min-width:0}
+.eis-grid>.eis-card,.eis-grid>.panel-card{margin-bottom:0}
+.eis-card{background:#fff;border:1px solid var(--line);border-radius:15px;padding:17px;box-shadow:var(--shadow)}
+.eis-card.kpi{display:flex;flex-direction:column;gap:5px;color:inherit;position:relative;transition:border-color .15s,transform .15s}
+.eis-card.kpi:hover{border-color:#cfc6ff;transform:translateY(-1px)}
+.eis-card.kpi.red{border-left:4px solid #e11d48}.eis-card.kpi.amber{border-left:4px solid #f59e0b}.eis-card.kpi.green{border-left:4px solid #16a34a}
+.eis-card-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.eis-kpi-name{font-size:11px;color:var(--muted);font-weight:750;letter-spacing:.01em}
+.eis-kpi-val{font-size:clamp(22px,1.9vw,29px);letter-spacing:-.035em;font-weight:800;color:#1e2a42;line-height:1.15;overflow-wrap:anywhere}
+.eis-kpi-row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.eis-target{font-size:10.5px;color:var(--muted);line-height:1.5}
+.eis-bar{height:6px;border-radius:99px;background:#edf1f7;overflow:hidden;margin-top:3px}
+.eis-bar i{display:block;height:100%;border-radius:99px;background:#94a3b8}
+.eis-bar.green i{background:#16a34a}.eis-bar.amber i{background:#f59e0b}.eis-bar.red i{background:#e11d48}
+.eis-delta{font-size:10.5px;font-weight:700}.eis-delta.good{color:#0a8a4a}.eis-delta.bad{color:#d4183d}.eis-delta.flat{color:var(--muted);font-weight:600}
+.rag{display:inline-block;width:10px;height:10px;border-radius:50%;background:#cbd5e1;flex-shrink:0;vertical-align:middle}
+.rag.green{background:#16a34a;box-shadow:0 0 0 3px #16a34a22}.rag.amber{background:#f59e0b;box-shadow:0 0 0 3px #f59e0b22}.rag.red{background:#e11d48;box-shadow:0 0 0 3px #e11d4822}
+.eis-chart-line2{fill:none;stroke:#5b3df5;stroke-width:2;stroke-dasharray:5 4;opacity:.85}
+.eis-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}
+.eis-tabs a{font-size:11.5px;font-weight:750;color:#4d5b74;border:1px solid #e0e6f0;border-radius:99px;padding:6px 12px;background:#fff}
+.eis-tabs a:hover{background:#f3f0ff;border-color:#cfc6ff}
+.eis-tabs a.active{background:#5b3df5;border-color:#5b3df5;color:#fff}
+.eis-period-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-radius:15px;padding:12px 16px;margin-bottom:16px;box-shadow:var(--shadow)}
+.eis-period-nav{display:flex;align-items:center;gap:8px}
+.eis-period-nav strong{font-size:14px;min-width:150px;text-align:center}
+.eis-period-nav a{width:30px;height:30px;display:grid;place-items:center;border:1px solid #dbe3ef;border-radius:8px;background:#fff;font-weight:800}
+.eis-period-nav a.off{opacity:.35;pointer-events:none}
+.eis-pill{display:inline-flex;align-items:center;gap:5px;border-radius:99px;padding:3px 9px;font-size:10px;font-weight:800;background:#eef2f8;color:#556175}
+.eis-pill.run{background:#fff5df;color:#986300}
+.eis-donut{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.eis-donut svg{width:124px;flex-shrink:0}.eis-donut-total{font-size:9px;font-weight:800;fill:#26334d}
+.eis-donut ul{list-style:none;margin:0;padding:0;flex:1;min-width:130px;display:flex;flex-direction:column;gap:7px}
+.eis-donut li{display:flex;align-items:center;gap:8px;font-size:11px}.eis-donut li i{width:9px;height:9px;border-radius:3px;flex-shrink:0}.eis-donut li span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.eis-ring{width:66px;height:66px;flex-shrink:0}.eis-ring .trk{fill:none;stroke:#edf1f7;stroke-width:8}.eis-ring .val{fill:none;stroke:#94a3b8;stroke-width:8;stroke-linecap:round}
+.eis-ring.green .val{stroke:#16a34a}.eis-ring.amber .val{stroke:#f59e0b}.eis-ring.red .val{stroke:#e11d48}.eis-ring text{font-size:15px;font-weight:800;fill:#26334d}
+.eis-perspective{font-size:10px;font-weight:850;letter-spacing:.1em;text-transform:uppercase;color:#7c3aed;margin:14px 0 4px}
+.eis-score td.num,.eis-score th.num{text-align:right;white-space:nowrap}
+.eis-score a.kpi-link{font-weight:750;color:#26334d}.eis-score a.kpi-link:hover{color:#5b3df5}
+.eis-alert{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid #edf1f6}.eis-alert:last-child{border:0}
+.eis-alert b{display:block;font-size:12px;line-height:1.4}.eis-alert small{display:block;color:var(--muted);font-size:10.5px;margin-top:2px;line-height:1.45}
+.eis-brief h3{font-size:14px;margin:0 0 6px}.eis-brief p{font-size:12px;color:#4d5a72;margin:0 0 10px}.eis-brief ul{margin:0 0 8px;padding-left:18px;font-size:11.5px;color:#4d5a72}.eis-brief li{margin:3px 0}
+.eis-brief li.good::marker{color:#16a34a}.eis-brief li.bad::marker{color:#e11d48}
+.eis-risk{background:#fff7ed;border:1px solid #fde4c4;border-radius:11px;padding:9px 12px;font-size:11.5px;color:#7a4a00;margin-top:6px}
+.eis-note{background:#effaf8;border:1px solid #d0f1e9;border-radius:11px;padding:10px 14px;font-size:11.5px;color:#4b6270;margin-bottom:14px}
+.eis-form-inline{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}.eis-form-inline>div{flex:1;min-width:140px}
+.eis-form-inline label,.eis-form label{display:block;font-size:11px;font-weight:800;color:#596780;margin:0 0 5px}
+.eis-form input,.eis-form select,.eis-form textarea,.eis-form-inline input,.eis-form-inline select{width:100%;padding:9px 11px;border:1px solid #dbe3ee;border-radius:9px;background:#fbfcfe;font-size:12px}
+.eis-mini-btn{border:1px solid #dbe3ef;background:#fff;border-radius:7px;padding:5px 9px;font-size:11px;font-weight:750;cursor:pointer;color:#3c4b68}
+.eis-mini-btn:hover{background:#f3f0ff;border-color:#cfc6ff}.eis-mini-btn.danger{color:#c6003b}
+.eis-progress{height:7px;border-radius:99px;background:#edf1f7;overflow:hidden;min-width:70px}.eis-progress i{display:block;height:100%;background:linear-gradient(90deg,#1fbfa8,#5b3df5);border-radius:99px}
+.eis-kv{display:grid;grid-template-columns:140px 1fr;gap:6px 14px;font-size:12px}.eis-kv dt{color:var(--muted);font-weight:700}.eis-kv dd{margin:0}
+.eis-code{background:#0f172a;color:#d6e4ff;border-radius:10px;padding:12px 14px;font-size:11px;overflow-x:auto;white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,Consolas,monospace}
+@media(max-width:900px){.eis-grid>*{grid-column:1/-1!important}.eis-kv{grid-template-columns:1fr}}

@@ -11,6 +11,7 @@ Aplikasi web toko pakaian terintegrasi (PHP + MySQL/MariaDB): **TPS** (transaksi
    mysql -u root < sql/install_main.sql
    ```
    Keduanya membuat database `db_neo_apparel` dan `db_neo_apparel_kms` beserta data demo.
+   **Opsional - EIS (Executive Information System):** `mysql -u root < sql/install_eis.sql`, lalu `php eis_cron.php all --full` (lihat bagian EIS).
 3. Sesuaikan koneksi bila perlu: salin `config.local.example.php` menjadi `config.local.php` (default port **3307** seperti proyek asli; XAMPP biasanya **3306**).
 4. Buka `http://localhost/neo_apparel/` lalu masuk memakai akun demo.
 
@@ -107,6 +108,16 @@ curl -X POST -H "Authorization: Bearer neo-demo-token-2026" -H "Content-Type: ap
 ```
 Aksi: `health`, `inferences`, `inference`, `rules`, `facts`, `run`, `consult`, `stylist`, `inference_status`.
 
+## EIS (Executive Information System)
+
+Data mart terpisah `db_neo_apparel_eis` (skema bintang `dim_*`/`fact_*` + kerangka KPI Balanced Scorecard, peringatan, ringkasan, inisiatif). Desain lengkap: `docs/EIS_Desain_dan_Rencana.md`.
+
+- **Pemuatan**: `php eis_cron.php all` (ETL inkremental TPS/OAS/KMS/ES -> cek kualitas data -> KPI -> peringatan -> ringkasan). Opsi: `etl | kpi | es`, `--full` (muat ulang penuh), `--force` (hitung ulang periode lama), `--quiet`.
+- **Jadwal contoh (cron)**: `*/30 * * * * php /path/eis_cron.php all --quiet` dan `*/10 * * * * php /path/eis_cron.php es --quiet`.
+- **Halaman**: `eis_dashboard.php` (staff+; dashboard menurut peran), `eis_kpi.php?code=` (detail, drill-down, catatan), `eis_alerts.php` dan `eis_strategy.php` (manager/admin), `eis_admin.php` (admin: status ETL, kualitas data, jalankan pipeline).
+- **Konfigurasi**: nama database lewat `db_eis_name` di `config.local.php` atau env `NEO_DB_EIS_NAME`. Pastikan zona waktu sesi sama dengan aplikasi (Asia/Jakarta) agar tanggal tidak bergeser.
+- Target omzet disinkronkan dari `sales_targets`; KPI/dashboard dapat diubah lewat tabel `eis_kpi_definitions` dan `eis_dashboard_widgets` tanpa mengubah kode.
+
 ## Data demo (seed)
 
 Dibuat relatif terhadap waktu impor sehingga dashboard selalu "segar": 10 pengguna, 14 produk / 90 variasi, 380 pesanan 60 hari terakhir (semua status), mutasi stok konsisten, 5 supplier + penawaran, 9 PO historis, 2 evaluasi DSS, tugas, dokumen & persetujuan, 13 artikel KMS. Skenario sengaja ditanam agar sistem pakar punya sesuatu untuk disimpulkan: stok kritis dengan/tanpa keputusan DSS, lonjakan permintaan, PO dalam perjalanan, dead stock, overstock, margin tipis, keluhan kualitas, pesanan belum dibayar, SLA pengiriman terlewat, paket tertahan, persetujuan tertunda, dan supplier berisiko.
@@ -121,6 +132,7 @@ es_engine.php  es_actions.php  es_stylist_engine.php   ← inti Expert System
 es_dashboard.php  es_inference.php  es_rules.php  es_facts.php  es_stylist.php  es_api.php  es_cron.php
 catalog.php cart.php payment.php my_orders.php products.php office.php …   ← TPS/OAS
 mis_*.php  dss_*.php  kms_*.php  knowledge*.php                              ← MIS/DSS/KMS
+eis_functions/etl/engine/widgets.php  db_eis.php  eis_cron.php  eis_*.php (halaman)   ← EIS
 sql/  assets/neo.css  uploads/
 ```
 

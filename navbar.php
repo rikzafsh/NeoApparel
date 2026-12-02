@@ -48,6 +48,17 @@
             if ($mgmt) { $mis[] = ['Pelanggan', 'mis_customers.php', 'users', 'Ringkasan pelanggan', ['mis_customers.php']]; }
             $G['mis'] = ['Analitik', 'chart', $mis];
         }
+        if ($staffUp) {
+            $eisAlerts = 0;
+            if ($mgmt) { try { require_once __DIR__ . '/eis_functions.php'; $eisAlerts = eis_open_alert_count(); } catch (Throwable $e) { /* EIS opsional */ } }
+            $eisM = [['Dashboard eksekutif', 'eis_dashboard.php', 'chart', 'Scorecard KPI & ringkasan', ['eis_dashboard.php', 'eis_kpi.php']]];
+            if ($mgmt) {
+                $eisM[] = ['Peringatan', 'eis_alerts.php', 'bell', 'Peringatan KPI & data', ['eis_alerts.php'], $eisAlerts];
+                $eisM[] = ['Strategi & inisiatif', 'eis_strategy.php', 'star', 'Sasaran dan tindak lanjut', ['eis_strategy.php']];
+            }
+            if ($admin) { $eisM[] = ['Pipeline data', 'eis_admin.php', 'database', 'ETL, kualitas data', ['eis_admin.php']]; }
+            $G['eis'] = ['Eksekutif', 'chart', $eisM];
+        }
         if ($admin) {
             $G['dss'] = ['Pengadaan', 'truck', [['Pemilihan supplier', 'dss_dashboard.php', 'shield', 'Evaluasi SAW', ['dss_dashboard.php', 'dss_evaluation.php']], ['Data supplier', 'dss_suppliers.php', 'users', 'Profil supplier', ['dss_suppliers.php']],
                 ['Penawaran', 'dss_offers.php', 'tag', 'Harga & lead time', ['dss_offers.php']], ['Riwayat PO', 'dss_purchase_orders.php', 'truck', 'Pembelian ke supplier', ['dss_purchase_orders.php']]]];
