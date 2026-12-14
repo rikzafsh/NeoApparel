@@ -134,6 +134,12 @@ Pemeliharaan: `php media_gc.php` (simulasi) / `php media_gc.php --apply` menghap
 
 Upgrade dari versi sebelumnya: impor `sql/05_migration_product_media.sql`. Instalasi baru memakai `sql/install_main.sql` yang sudah memuatnya.
 
+### Layanan permintaan pengetahuan (KMS)
+
+Alur: pemohon (semua peran) mengisi **Permintaan pengetahuan** → manager/admin melayani di **Antrean permintaan** (`kms_requests.php`): tugaskan ke karyawan, tautkan artikel jawaban, mulai kerjakan, tolak dengan alasan, atau buka kembali → penjawab menulis artikel lewat tombol *Tulis artikel* (`knowledge_create.php?request=ID`, judul terisi otomatis dan artikel tertaut) → saat artikel **terbit**, permintaan otomatis menjadi *Terpenuhi* dan pemohon diberi notifikasi. Pemohon dapat membatalkan permintaannya sendiri dan melihat penjawab, status, alasan penolakan, serta tautan jawaban. Semua perubahan tercatat di audit log; jumlah permintaan terbuka tampil sebagai lencana di menu Pengetahuan dan menjadi KPI di EIS.
+
+Upgrade: impor `sql/06_migration_kms_requests.sql`.
+
 ## Data demo (seed)
 
 Dibuat relatif terhadap waktu impor sehingga dashboard selalu "segar": 10 pengguna, 14 produk / 90 variasi, 380 pesanan 60 hari terakhir (semua status), mutasi stok konsisten, 5 supplier + penawaran, 9 PO historis, 2 evaluasi DSS, tugas, dokumen & persetujuan, 13 artikel KMS. Skenario sengaja ditanam agar sistem pakar punya sesuatu untuk disimpulkan: stok kritis dengan/tanpa keputusan DSS, lonjakan permintaan, PO dalam perjalanan, dead stock, overstock, margin tipis, keluhan kualitas, pesanan belum dibayar, SLA pengiriman terlewat, paket tertahan, persetujuan tertunda, dan supplier berisiko.

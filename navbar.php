@@ -73,6 +73,11 @@
     $kms = [['Ringkasan', 'kms_dashboard.php', 'book', 'Kondisi pengetahuan', ['kms_dashboard.php']], ['Pustaka pengetahuan', 'knowledge.php', 'search', 'SOP, panduan, FAQ', ['knowledge.php', 'knowledge_view.php']],
         ['Tersimpan', 'kms_bookmarks.php', 'bookmark', 'Artikel favorit', ['kms_bookmarks.php']], ['Permintaan pengetahuan', 'knowledge_request.php', 'help', 'Minta artikel baru', ['knowledge_request.php']]];
     if (has_any(['seller', 'staff', 'manager', 'admin'])) { $kms[] = ['Daftar ahli', 'experts.php', 'star', 'Siapa tahu apa', ['experts.php']]; $kms[] = ['Tambah pengetahuan', 'knowledge_create.php', 'plus', 'Tulis artikel', ['knowledge_create.php']]; }
+    if ($mgmt) {
+        $openReq = 0;
+        try { require_once __DIR__ . '/db_kms.php'; $openReq = (int)$GLOBALS['pdoKms']->query("SELECT COUNT(*) FROM kms_knowledge_requests WHERE status = 'open'")->fetchColumn(); } catch (Throwable $e) { /* KMS opsional */ }
+        $kms[] = ['Antrean permintaan', 'kms_requests.php', 'help', 'Layani permintaan pengetahuan', ['kms_requests.php'], $openReq];
+    }
     if ($mgmt) { $kms[] = ['Review KMS', 'kms_reviews.php', 'check', 'Tinjau artikel', ['kms_reviews.php']]; }
     $G['kms'] = [$isEmp ? 'Pengetahuan' : 'Bantuan', 'book', $kms];
 

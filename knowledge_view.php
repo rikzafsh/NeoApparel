@@ -46,7 +46,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 
   if($action==='publish' && user_has_any_role(['manager','admin'])){
     $pdoKms->prepare("UPDATE kms_knowledge_items SET status='published',published_at=COALESCE(published_at,NOW()),updated_by_user_id=? WHERE id=?")->execute([$user['id'],$id]);
-    $msg='Knowledge dipublikasikan.';
+    $fulfilled=kms_fulfil_requests($pdoKms,$id,(int)$user['id']);
+    $msg='Knowledge dipublikasikan.'.($fulfilled?' '.$fulfilled.' permintaan pengetahuan otomatis terpenuhi.':'');
   }
 }
 

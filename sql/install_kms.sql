@@ -170,6 +170,8 @@ CREATE TABLE IF NOT EXISTS `kms_knowledge_requests` (
   `status` enum('open','in_progress','fulfilled','rejected','cancelled') NOT NULL DEFAULT 'open',
   `assigned_to_user_id` int(10) unsigned DEFAULT NULL,
   `resolved_knowledge_id` bigint(20) unsigned DEFAULT NULL,
+  `resolution_note` varchar(500) DEFAULT NULL,
+  `resolved_at` datetime DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`id`),

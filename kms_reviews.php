@@ -13,6 +13,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $newStatus=$status==='approved'?'published':($status==='rejected'?'archived':'under_review');
    $pdoKms->prepare("UPDATE kms_knowledge_items SET status=?,published_at=CASE WHEN ?='published' THEN COALESCE(published_at,NOW()) ELSE published_at END,updated_by_user_id=? WHERE id=?")->execute([$newStatus,$newStatus,$user['id'],$id]);
    $pdoKms->commit(); $msg='Review berhasil diproses.';
+   if($newStatus==='published'){ $f=kms_fulfil_requests($pdoKms,$id,(int)$user['id']); if($f) $msg.=' '.$f.' permintaan pengetahuan terpenuhi.'; }
   }catch(Throwable $e){if($pdoKms->inTransaction())$pdoKms->rollBack();$err=$e->getMessage();}
  }
 }
