@@ -9,10 +9,10 @@ $stLabels = ['active' => 'Aktif', 'pending' => 'Menunggu', 'in_progress' => 'Dik
 if (!isset($stLabels[$st])) { $st = 'active'; }
 $q = trim((string)($_GET['q'] ?? ''));
 $focus = (int)($_GET['task'] ?? 0);
-$page = max(1, (int)($_GET['page'] ?? 1)); $per = $board ? 200 : 15;
-if ($board) { $page = 1; }
 $board = ($_GET['view'] ?? '') === 'board';
 if ($board) { $st = 'any'; }
+$page = max(1, (int)($_GET['page'] ?? 1)); $per = $board ? 200 : 15;
+if ($board) { $page = 1; }
 $prioLabel = ['low' => 'Rendah', 'medium' => 'Sedang', 'high' => 'Tinggi', 'urgent' => 'Mendesak'];
 $prioTone = ['low' => 'neutral', 'medium' => 'info', 'high' => 'warning', 'urgent' => 'danger'];
 

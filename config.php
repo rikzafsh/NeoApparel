@@ -7,7 +7,7 @@ declare(strict_types=1);
  */
 const APP_NAME = 'Neo Apparel';
 const APP_TAGLINE = 'Fashion · Operasi · Insight';
-const APP_VERSION = '2.7.0';
+const APP_VERSION = '2.7.1';
 
 function neo_config(string $key, mixed $default = null): mixed
 {
