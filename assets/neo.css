@@ -968,3 +968,66 @@ html.lb-open{overflow:hidden}
 .rq-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .rq-row select,.rq-row input{flex:1 1 180px;min-width:0;font-size:12px;padding:8px 10px}
 .rq-card form.rq-row,.rq-card div.rq-row{margin-top:6px}
+
+/* ===== OAS ===== */
+.table-wrap{overflow-x:auto}
+.oas-tabs a{display:inline-flex;align-items:center;gap:7px}
+.oas-count{background:var(--indigo);color:#fff;border-radius:99px;font-size:10px;font-weight:800;padding:2px 7px;line-height:1.3}
+.oas-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:16px}
+.oas-kpi{background:#fff;border:1px solid var(--line);border-radius:15px;padding:16px;display:flex;flex-direction:column;gap:4px;color:inherit;transition:.15s}
+.oas-kpi:hover{border-color:#cfc8ff;transform:translateY(-1px)}
+.oas-kpi span{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:#6b7090}
+.oas-kpi b{font-size:30px;line-height:1.1;color:#1d1f4a}.oas-kpi small{font-size:12px;color:var(--muted)}
+.oas-kpi.warn{border-color:#f5d68a;background:#fffaf0}.oas-kpi.bad{border-color:#f3a5b8;background:#fff5f7}
+.oas-feed h2{margin-bottom:10px}
+.oas-feed-row{display:flex;gap:12px;padding:9px 0;border-bottom:1px solid #f0f1f7;font-size:13px}.oas-feed-row:last-child{border:0}
+.oas-feed-row .dot{width:9px;height:9px;border-radius:50%;background:var(--indigo);margin-top:5px;flex:0 0 auto}
+.oas-feed-row small{display:block;color:var(--muted);font-size:11.5px}
+.oas-filter{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-bottom:14px;padding:14px 16px}
+.oas-filter>div{display:flex;flex-direction:column;gap:4px;min-width:150px;flex:1 1 150px}
+.oas-filter label{font-size:11px;font-weight:800;color:#6b7090;text-transform:uppercase;letter-spacing:.05em}
+.oas-filter input,.oas-filter select{padding:9px 11px;font-size:13px}
+.oas-table td{vertical-align:middle}
+.oas-table tr.oas-hot{background:#fffaf0}
+.oas-act{white-space:nowrap}.oas-act form{display:inline}
+.oas-pager{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:14px}.oas-pager .muted{margin-left:auto;font-size:12px}
+.oas-detail{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr);gap:16px;align-items:start}
+.oas-main,.oas-side{display:flex;flex-direction:column;gap:16px;min-width:0}
+.oas-detail h2{font-size:15px;margin-bottom:10px}
+.oas-item{display:grid;grid-template-columns:56px 1fr auto auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid #f0f1f7}
+.oas-thumb{width:56px;height:56px;border-radius:10px;background:#eef0f6;overflow:hidden}.oas-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.oas-qty{font-size:12px;color:#4d5a72;white-space:nowrap}.oas-sub{text-align:right;min-width:90px}
+.oas-totals{display:grid;grid-template-columns:1fr auto;gap:6px 16px;margin-top:12px;font-size:13px;max-width:340px;margin-left:auto}.oas-totals dd{text-align:right}
+.oas-note{margin-top:12px;font-size:13px;background:#f7f8fc;border-radius:10px;padding:10px 12px}.oas-note.bad{background:#fff5f7;color:#a0153d}
+.oas-actions form{display:flex;flex-direction:column;gap:8px}.oas-actions hr{border:0;border-top:1px solid #eef0f6;margin:14px 0}
+.oas-actions label{font-size:12px;font-weight:800;color:#2f3254}
+.oas-actions input,.oas-actions select{padding:9px 11px;font-size:13px;width:100%}
+.print-only{display:none}
+@media(max-width:900px){.oas-detail{grid-template-columns:minmax(0,1fr)}.oas-item{grid-template-columns:56px 1fr;}.oas-qty,.oas-sub{grid-column:2;text-align:left}}
+@media print{
+ .no-print,.app-topbar,.site-footer,.flash-stack,.oas-tabs,header,nav{display:none!important}
+ .print-only{display:block!important}.oas-slip-head{margin-bottom:12px}
+ body,.app-body{background:#fff!important}.card{box-shadow:none!important;border:1px solid #ccc!important;break-inside:avoid}
+ .oas-detail{grid-template-columns:1fr 1fr}
+}
+.oas-adj{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.oas-adj select,.oas-adj input{padding:7px 9px;font-size:12px;min-width:0}.oas-adj input[name=note]{flex:1 1 140px}
+.oas-create{margin-bottom:14px}.oas-create summary{cursor:pointer;color:var(--indigo)}
+.oas-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:14px}.oas-form .wide{grid-column:1/-1}
+.oas-form label{display:block;font-size:11px;font-weight:800;color:#6b7090;text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px}
+.oas-form input,.oas-form select,.oas-form textarea{width:100%;padding:9px 11px;font-size:13px}
+.oas-tasks{display:grid;gap:12px}
+.oas-task{border-left:4px solid #cfc8ff}.oas-task.late{border-left-color:#e11d48}.oas-task.focus{box-shadow:0 0 0 3px #cfc8ff}
+.oas-task-head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start}.oas-task-head h3{font-size:15px;margin:0}
+.oas-task-desc{font-size:13px;color:#4d5a72;margin:8px 0 0;line-height:1.55}
+.oas-meta{font-size:12px;color:#6b7090;margin:8px 0}.late-text{color:#c6003b}
+.oas-task-actions{display:flex;gap:6px;flex-wrap:wrap}.oas-task-actions form{display:inline}
+.oas-more{margin-top:10px;border-top:1px solid #f0f1f7;padding-top:10px}.oas-more summary{cursor:pointer;font-size:12px;font-weight:800;color:var(--indigo)}
+.oas-comment{background:#f7f8fc;border-radius:10px;padding:8px 12px;margin-top:8px;font-size:13px}
+.oas-row-form{display:flex;gap:8px;margin-top:10px}.oas-row-form input{flex:1;min-width:0;padding:9px 11px;font-size:13px}
+.oas-h2{font-size:15px;margin:4px 0 12px}
+.oas-notifs{display:grid;gap:10px}
+.oas-notif{display:flex;justify-content:space-between;gap:14px;align-items:flex-start;flex-wrap:wrap;padding:14px 16px}.oas-notif.unread{border-left:4px solid var(--indigo);background:#faf9ff}
+.oas-notif-body{flex:1 1 280px;min-width:0}.oas-notif-body p{margin:4px 0;font-size:13px;color:#4d5a72;line-height:1.5}
+.oas-notif-type{display:inline-block;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.07em;color:var(--indigo);margin-right:8px}
+.oas-notif-act{display:flex;gap:6px;flex-wrap:wrap}.oas-notif-act form{display:inline}
+.oas-actions hr:last-child{display:none}

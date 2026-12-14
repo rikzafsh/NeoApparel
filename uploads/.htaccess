@@ -13,3 +13,8 @@ Options -Indexes
   ExpiresActive On
   ExpiresByType image/webp "access plus 1 year"
 </IfModule>
+
+# Dokumen internal (lama) tidak boleh diakses langsung; gunakan document_download.php
+<FilesMatch "^doc_">
+  Require all denied
+</FilesMatch>

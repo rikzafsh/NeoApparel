@@ -154,7 +154,7 @@ function status_label(string $s): string
     static $m = ['pending' => 'Menunggu', 'processing' => 'Diproses', 'shipped' => 'Dikirim', 'completed' => 'Selesai', 'cancelled' => 'Dibatalkan',
         'paid' => 'Lunas', 'failed' => 'Gagal', 'refunded' => 'Dikembalikan', 'delivered' => 'Terkirim', 'returned' => 'Diretur',
         'in_progress' => 'Dikerjakan', 'approved' => 'Disetujui', 'rejected' => 'Ditolak', 'under_review' => 'Ditinjau', 'draft' => 'Draf', 'archived' => 'Arsip',
-        'open' => 'Terbuka', 'acknowledged' => 'Diakui', 'resolved' => 'Selesai', 'dismissed' => 'Diabaikan'];
+        'success' => 'Berhasil', 'expired' => 'Kedaluwarsa', 'open' => 'Terbuka', 'acknowledged' => 'Diakui', 'resolved' => 'Selesai', 'dismissed' => 'Diabaikan'];
     return $m[$s] ?? ucfirst(str_replace('_', ' ', $s));
 }
 function status_tone(string $s): string

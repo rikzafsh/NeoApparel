@@ -140,6 +140,22 @@ Alur: pemohon (semua peran) mengisi **Permintaan pengetahuan** → manager/admin
 
 Upgrade: impor `sql/06_migration_kms_requests.sql`.
 
+## Operasional kantor / OAS (v2.4)
+
+`office.php` adalah pusat kerja staf, manager, dan admin dengan enam bagian:
+
+- **Ringkasan:** kartu antrean (perlu dikirim, menunggu bayar, stok menipis, tugas saya, persetujuan) dan aktivitas terbaru.
+- **Pesanan:** filter status/tanggal, pencarian (no. pesanan, pembeli, resi), paginasi. Detail pesanan (`order_detail.php`) memuat item bergambar, alamat, pembayaran, pengiriman, linimasa, dan surat jalan yang bisa dicetak.
+- **Alur status (state machine):** menunggu → diproses (otomatis setelah lunas) → dikirim → selesai. Pengiriman mewajibkan kurir dan nomor resi, yang tampil ke pembeli. Pembatalan wajib beralasan; stok dikembalikan tepat satu kali, dan pesanan lunas yang dibatalkan ditandai *refunded* (pembatalan pesanan yang sudah diproses hanya untuk manager/admin). Pesanan yang sudah selesai atau dibatalkan tidak dapat dibuka kembali. Verifikasi pembayaran manual hanya untuk manager/admin.
+- **Stok:** pencarian, filter stok menipis, penyesuaian bertipe (barang masuk, rusak, hilang, stok opname) dengan catatan wajib, serta riwayat pergerakan lengkap.
+- **Tugas:** tampilan saya/dibuat/terlambat/semua, ubah detail, tautan ke pesanan, diskusi per tugas, notifikasi dua arah.
+- **Dokumen & persetujuan:** file disimpan privat di `storage/documents/` dan hanya dapat dibuka lewat `document_download.php` oleh pemilik, approver, serta manager/admin (validasi MIME asli, maks. 10 MB). Dokumen yang ditolak kembali ke draf dengan catatan agar bisa direvisi dan diajukan ulang; riwayat keputusan tersimpan.
+- **Notifikasi:** filter belum dibaca, paginasi, dan tombol *Buka* yang menandai dibaca lalu menuju halaman terkait.
+
+Pembatalan otomatis pesanan belum dibayar > 24 jam: tombol di tab Pesanan (manager/admin) atau `php oas_cron.php` (cron, mis. `15 * * * *`). Pastikan `post_max_size` ≥ 12M agar unggahan dokumen 10 MB diterima. Di Apache, folder `storage/` dan `oas/` dilindungi `.htaccess`; pada server dev PHP bawaan `.htaccess` tidak berlaku, jadi jangan dipakai untuk produksi.
+
+Upgrade dari versi sebelumnya: impor `sql/07_migration_oas.sql`; dokumen lama di `uploads/` tetap dapat diunduh lewat halaman yang sama.
+
 ## Data demo (seed)
 
 Dibuat relatif terhadap waktu impor sehingga dashboard selalu "segar": 10 pengguna, 14 produk / 90 variasi, 380 pesanan 60 hari terakhir (semua status), mutasi stok konsisten, 5 supplier + penawaran, 9 PO historis, 2 evaluasi DSS, tugas, dokumen & persetujuan, 13 artikel KMS. Skenario sengaja ditanam agar sistem pakar punya sesuatu untuk disimpulkan: stok kritis dengan/tanpa keputusan DSS, lonjakan permintaan, PO dalam perjalanan, dead stock, overstock, margin tipis, keluhan kualitas, pesanan belum dibayar, SLA pengiriman terlewat, paket tertahan, persetujuan tertunda, dan supplier berisiko.

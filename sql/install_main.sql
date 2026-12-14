@@ -34,10 +34,11 @@ CREATE TABLE IF NOT EXISTS `approvals` (
   `approver_id` int(10) unsigned NOT NULL,
   `status` enum('pending','approved','rejected') NOT NULL DEFAULT 'pending',
   `comments` text DEFAULT NULL,
+  `decided_at` datetime DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uq_document_approver` (`document_id`,`approver_id`),
+  KEY `idx_approvals_doc_approver` (`document_id`,`approver_id`),
   KEY `idx_approvals_document_id` (`document_id`),
   KEY `idx_approvals_approver_id` (`approver_id`),
   KEY `idx_approvals_status` (`status`),
@@ -399,6 +400,7 @@ CREATE TABLE IF NOT EXISTS `orders` (
   `shipping_status` enum('pending','processing','shipped','delivered','returned','cancelled') NOT NULL DEFAULT 'pending',
   `coupon_id` int(10) unsigned DEFAULT NULL,
   `notes` text DEFAULT NULL,
+  `cancel_reason` varchar(255) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`id`),
@@ -812,6 +814,19 @@ SELECT oi.product_name AS product_name, COALESCE(SUM(oi.quantity),0) AS units_so
 FROM order_items oi JOIN orders o ON o.id = oi.order_id
 WHERE o.payment_status = 'paid' AND o.status <> 'cancelled'
 GROUP BY oi.product_name;
+
+-- ===== OAS: komentar tugas =====
+CREATE TABLE IF NOT EXISTS `task_comments` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `task_id` bigint(20) unsigned NOT NULL,
+  `user_id` int(10) unsigned NOT NULL,
+  `body` varchar(1000) NOT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_task_comments_task` (`task_id`,`created_at`),
+  CONSTRAINT `fk_task_comments_task` FOREIGN KEY (`task_id`) REFERENCES `tasks` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_task_comments_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================================================
 -- MEDIA PRODUK & ULASAN (foto)
