@@ -37,6 +37,7 @@
             if ($mgmt) { $ops[] = ['Persetujuan', 'approvals.php', 'shield', 'Approval dokumen', ['approvals.php']]; }
             $ops[] = ['Notifikasi', 'notifications.php', 'bell', 'Pemberitahuan sistem', ['notifications.php']];
         }
+        if (has_any(['seller']) && !has_any(['staff', 'manager', 'admin'])) { $ops[] = ['Minta laporan bulanan', 'mis_report_requests.php', 'clipboard', 'Ajukan permintaan laporan', ['mis_report_requests.php']]; }
         if (has_any(['seller', 'manager', 'admin'])) { $ops[] = ['Galeri produk', 'product_media.php', 'image', 'Foto produk per warna', ['product_media.php']]; }
         if ($mgmt) {
             $pendPhotos = 0;
@@ -52,6 +53,10 @@
             $mis = [['Ringkasan MIS', 'mis_dashboard.php', 'chart', 'KPI & grafik', ['mis_dashboard.php']], ['Analisis penjualan', 'mis_sales.php', 'chart', 'Tren omzet', ['mis_sales.php']], ['Produk terlaris', 'mis_products.php', 'star', 'Kinerja produk', ['mis_products.php']],
                 ['Analisis stok', 'mis_inventory.php', 'layers', 'Status persediaan', ['mis_inventory.php']], ['Alur pesanan', 'mis_operations.php', 'truck', 'Pembayaran & pengiriman', ['mis_operations.php']]];
             if ($mgmt) { $mis[] = ['Pelanggan', 'mis_customers.php', 'users', 'Ringkasan pelanggan', ['mis_customers.php']]; }
+            $repPend = 0;
+            if ($mgmt) { try { $repPend = (int)$pdo->query("SELECT COUNT(*) FROM report_requests WHERE status = 'pending'")->fetchColumn(); } catch (Throwable $e) { /* belum dimigrasi */ } }
+            $mis[] = $mgmt ? ['Laporan bulanan', 'mis_monthly.php', 'clipboard', 'Laporan, arsip, permintaan', ['mis_monthly.php', 'mis_report_requests.php'], $repPend]
+                           : ['Minta laporan bulanan', 'mis_report_requests.php', 'clipboard', 'Ajukan permintaan laporan', ['mis_report_requests.php']];
             $G['mis'] = ['Analitik', 'chart', $mis];
         }
         if ($staffUp) {

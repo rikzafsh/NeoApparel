@@ -1031,3 +1031,12 @@ html.lb-open{overflow:hidden}
 .oas-notif-type{display:inline-block;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.07em;color:var(--indigo);margin-right:8px}
 .oas-notif-act{display:flex;gap:6px;flex-wrap:wrap}.oas-notif-act form{display:inline}
 .oas-actions hr:last-child{display:none}
+
+/* ===== Laporan bulanan ===== */
+.oas-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px;margin-bottom:16px;align-items:start}
+.oas-two>.panel-card{margin-bottom:0}
+.oas-summary{margin-top:10px;font-size:14px;line-height:1.7;color:#2f3254;background:#f7f8fc;border-radius:12px;padding:14px 16px}
+.oas-delta{font-style:normal!important;font-weight:700}.oas-delta.up{color:#16794c}.oas-delta.down{color:#c6003b}.oas-delta.flat{color:#6b7090}
+.oas-bar{height:5px;background:#eef0f6;border-radius:99px;margin-top:5px;overflow:hidden}.oas-bar i{display:block;height:100%;background:var(--indigo);border-radius:99px}
+.mis-presets{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+@media print{.mis-filter-card,.page-actions,.tabs-nav{display:none!important}.panel-card,.stat-card{break-inside:avoid;box-shadow:none!important}.mis-stat-grid{grid-template-columns:repeat(3,1fr)!important}.oas-two{grid-template-columns:1fr 1fr}}

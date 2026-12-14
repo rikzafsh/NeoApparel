@@ -156,6 +156,15 @@ Pembatalan otomatis pesanan belum dibayar > 24 jam: tombol di tab Pesanan (manag
 
 Upgrade dari versi sebelumnya: impor `sql/07_migration_oas.sql`; dokumen lama di `uploads/` tetap dapat diunduh lewat halaman yang sama.
 
+## Laporan bulanan (MIS, v2.5)
+
+- **Laporan bulanan** (`mis_monthly.php`, manager/admin): pilih bulan (atau pintasan *bulan ini / bulan lalu / 2 bulan lalu*) untuk melihat ringkasan otomatis, KPI beserta perbandingan bulan sebelumnya, tren harian, 10 produk teratas, status pesanan dan pembatalan, metode pembayaran, kinerja pengiriman, persediaan, dan operasional kantor. Tombol *Cetak / Simpan PDF* memakai fitur cetak browser (tampilan cetak sudah disiapkan) dan *Unduh CSV* mengekspor seluruh isi laporan.
+- **Arsip snapshot:** *Simpan ke arsip* menyimpan salinan laporan pada saat itu (angka tidak berubah walau data berubah). Hanya admin yang dapat menghapus snapshot.
+- **Permintaan laporan** (`mis_report_requests.php`): staf dan seller mengajukan permintaan (bulan + keperluan). Manager/admin menyetujui (laporan langsung dibuat sebagai snapshot dan dikirim ke pemohon) atau menolak dengan alasan. Pemohon hanya dapat membuka snapshot miliknya yang disetujui; pemohon tidak dapat memutuskan permintaannya sendiri.
+- **Otomatis:** `php mis_cron.php [YYYY-MM]` membuat snapshot bulan lalu (sekali per bulan) dan memberi tahu manager/admin. Contoh cron: `10 6 1 * * php /path/mis_cron.php`.
+
+Upgrade: impor `sql/08_migration_monthly_reports.sql`.
+
 ## Data demo (seed)
 
 Dibuat relatif terhadap waktu impor sehingga dashboard selalu "segar": 10 pengguna, 14 produk / 90 variasi, 380 pesanan 60 hari terakhir (semua status), mutasi stok konsisten, 5 supplier + penawaran, 9 PO historis, 2 evaluasi DSS, tugas, dokumen & persetujuan, 13 artikel KMS. Skenario sengaja ditanam agar sistem pakar punya sesuatu untuk disimpulkan: stok kritis dengan/tanpa keputusan DSS, lonjakan permintaan, PO dalam perjalanan, dead stock, overstock, margin tipis, keluhan kualitas, pesanan belum dibayar, SLA pengiriman terlewat, paket tertahan, persetujuan tertunda, dan supplier berisiko.

@@ -275,6 +275,8 @@ function oas_notification_link(array $n): ?string
         case 'kms_request': return has_any(['manager', 'admin']) ? 'kms_requests.php' : 'knowledge_request.php';
         case 'review': return has_any(['manager', 'admin']) ? 'review_photos.php' : null;
         case 'product': return 'product.php?id=' . $id;
+        case 'report': return 'mis_monthly.php?snap=' . $id;
+        case 'report_request': return 'mis_report_requests.php';
     }
     return null;
 }
