@@ -33,6 +33,14 @@
             $ops[] = ['Persediaan', 'inventory.php', 'layers', 'Stok dan mutasi', ['inventory.php']];
             $ops[] = ['Pesanan & operasional', 'office.php?tab=orders', 'clipboard', 'Verifikasi, kemas, kirim', ['order_management.php', 'office.php']];
             $ops[] = ['Tugas', 'tasks.php', 'check', 'Tugas tim dan tenggat', ['tasks.php']];
+            $unMsg = 0; $unAnn = 0;
+            try {
+                $q1 = $pdo->prepare('SELECT COUNT(*) FROM messages m JOIN conversation_participants p ON p.conversation_id = m.conversation_id AND p.user_id = ? WHERE m.sender_id <> ? AND m.id > COALESCE(p.last_read_id, 0)'); $q1->execute([$uid, $uid]); $unMsg = (int)$q1->fetchColumn();
+                $q2 = $pdo->prepare('SELECT COUNT(*) FROM announcements a WHERE (a.expires_at IS NULL OR a.expires_at > NOW()) AND a.author_id <> ? AND NOT EXISTS (SELECT 1 FROM announcement_reads r WHERE r.announcement_id = a.id AND r.user_id = ?)'); $q2->execute([$uid, $uid]); $unAnn = (int)$q2->fetchColumn();
+            } catch (Throwable $e) { /* tabel belum dimigrasi */ }
+            $ops[] = ['Kalender', 'office.php?tab=calendar', 'calendar', 'Acara, rapat, tenggat', []];
+            $ops[] = ['Pesan internal', 'office.php?tab=messages', 'message', 'Percakapan antarpegawai', [], $unMsg];
+            $ops[] = ['Pengumuman', 'office.php?tab=announcements', 'megaphone', 'Informasi dari manajemen', [], $unAnn];
             $ops[] = ['Dokumen', 'documents.php', 'file', 'Dokumen kerja', ['documents.php']];
             if ($mgmt) { $ops[] = ['Persetujuan', 'approvals.php', 'shield', 'Approval dokumen', ['approvals.php']]; }
             $ops[] = ['Notifikasi', 'notifications.php', 'bell', 'Pemberitahuan sistem', ['notifications.php']];

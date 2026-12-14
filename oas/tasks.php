@@ -43,6 +43,8 @@ $dtLocal = fn($d) => $d ? date('Y-m-d\TH:i', strtotime($d)) : '';
         <div><label for="tp">Prioritas</label><select id="tp" name="priority"><?php foreach ($prioLabel as $k => $l): ?><option value="<?= $k ?>" <?= $k === 'medium' ? 'selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select></div>
         <div><label for="tdue">Tenggat</label><input id="tdue" type="datetime-local" name="due_date"></div>
         <div><label for="tord">Pesanan terkait (opsional)</label><input id="tord" name="order_number" placeholder="mis. ORD-20260101-0001"></div>
+        <div><label for="trc">Pengulangan</label><select id="trc" name="recur"><?php foreach (OAS_RECUR as $k => $l): ?><option value="<?= $k ?>"><?= e($l) ?></option><?php endforeach; ?></select></div>
+        <div><label for="tru">Ulangi sampai (opsional)</label><input id="tru" type="date" name="recur_until"></div>
         <div class="wide"><button class="btn-sm primary">Buat tugas</button></div>
     </form></details>
 
@@ -67,6 +69,7 @@ $dtLocal = fn($d) => $d ? date('Y-m-d\TH:i', strtotime($d)) : '';
         <?php if ($t['description']): ?><p class="oas-task-desc"><?= nl2br(e($t['description'])) ?></p><?php endif; ?>
         <p class="oas-meta">Untuk <b><?= e($t['assignee'] ?: 'belum ditentukan') ?></b><?= $mine ? ' (Anda)' : '' ?> · dari <?= e($t['assigner'] ?: '-') ?>
             <?php if ($t['due_date']): ?> · tenggat <b class="<?= $late ? 'late-text' : '' ?>"><?= e(fmt_dt($t['due_date'])) ?></b><?= $late ? ' — terlambat' : '' ?><?php endif; ?>
+            <?php if ($t['recur'] !== 'none'): ?> · <span class="status-pill neutral">↻ <?= e(OAS_RECUR[$t['recur']]) ?></span><?php endif; ?>
             <?php if ($t['order_number']): ?> · <a class="text-link" href="order_detail.php?id=<?= (int)$t['related_order_id'] ?>"><?= e($t['order_number']) ?></a><?php endif; ?></p>
         <div class="oas-task-actions">
             <?php foreach ([['in_progress', 'Mulai kerjakan', $t['status'] === 'pending'], ['completed', 'Selesai', $open], ['pending', 'Buka kembali', in_array($t['status'], ['completed', 'cancelled'], true)], ['cancelled', 'Batalkan', $open && $canEdit]] as [$to, $lbl, $show]): if (!$show) { continue; } ?>
@@ -86,6 +89,8 @@ $dtLocal = fn($d) => $d ? date('Y-m-d\TH:i', strtotime($d)) : '';
                 <div><label>Prioritas</label><select name="priority"><?php foreach ($prioLabel as $k => $l): ?><option value="<?= $k ?>" <?= $t['priority'] === $k ? 'selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select></div>
                 <div><label>Tenggat</label><input type="datetime-local" name="due_date" value="<?= e($dtLocal($t['due_date'])) ?>"></div>
                 <div><label>Pesanan terkait</label><input name="order_number" value="<?= e($t['order_number'] ?? '') ?>"></div>
+                <div><label>Pengulangan</label><select name="recur"><?php foreach (OAS_RECUR as $k => $l): ?><option value="<?= $k ?>" <?= $t['recur'] === $k ? 'selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select></div>
+                <div><label>Ulangi sampai</label><input type="date" name="recur_until" value="<?= e($t['recur_until'] ?? '') ?>"></div>
                 <div class="wide"><button class="btn-sm primary">Simpan perubahan</button></div></form>
             <?php endif; ?>
         </details>

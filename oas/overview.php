@@ -8,7 +8,7 @@ $inTransit = $one("SELECT COUNT(*) FROM orders WHERE status='shipped'");
 $lowStock = $one('SELECT COUNT(*) FROM product_variations WHERE stock <= ?', [OAS_STOCK_LOW]);
 $myOpen = $one("SELECT COUNT(*) FROM tasks WHERE assignee_id = ? AND status IN ('pending','in_progress')", [$uid]);
 $myLate = $one("SELECT COUNT(*) FROM tasks WHERE assignee_id = ? AND status IN ('pending','in_progress') AND due_date < NOW()", [$uid]);
-$pendApp = $one("SELECT COUNT(*) FROM approvals WHERE approver_id = ? AND status = 'pending'", [$uid]);
+$pendApp = oas_pending_approval_count($pdo, $uid);
 $myRejected = $one("SELECT COUNT(*) FROM documents WHERE owner_id = ? AND status = 'draft' AND EXISTS (SELECT 1 FROM approvals a WHERE a.document_id = documents.id AND a.status = 'rejected')", [$uid]);
 $cards = [
     ['Perlu dikirim', $toShip, 'Sudah dibayar, menunggu dikemas dan dikirim', oas_url(['tab' => 'orders', 'f' => 'ship']), $toShip ? 'warn' : ''],
@@ -23,6 +23,19 @@ $acts = $pdo->query("SELECT a.*, u.name uname FROM audit_logs a LEFT JOIN users 
 $actLabel = ['STATUS_CHANGE' => 'mengubah status', 'STOCK_ADJUST' => 'menyesuaikan stok', 'CREATE' => 'membuat', 'UPDATE' => 'memperbarui', 'PAYMENT_VERIFY' => 'memverifikasi pembayaran', 'RESUBMIT' => 'mengajukan ulang', 'ARCHIVE' => 'mengarsipkan', 'DELETE' => 'menghapus', 'APPROVAL_APPROVED' => 'menyetujui', 'APPROVAL_REJECTED' => 'menolak', 'ORDERS_EXPIRE' => 'membatalkan pesanan kedaluwarsa'];
 $tblLabel = ['orders' => 'pesanan', 'tasks' => 'tugas', 'documents' => 'dokumen', 'product_variations' => 'stok'];
 ?>
+<?php
+$annNew = $pdo->prepare('SELECT a.id, a.title FROM announcements a WHERE (a.expires_at IS NULL OR a.expires_at > NOW()) AND a.author_id <> ? AND NOT EXISTS (SELECT 1 FROM announcement_reads r WHERE r.announcement_id = a.id AND r.user_id = ?) ORDER BY a.pinned DESC, a.created_at DESC LIMIT 3');
+$annNew->execute([$uid, $uid]); $annNew = $annNew->fetchAll();
+$todayItems = oas_calendar_items($pdo, $uid, date('Y-m-d'), date('Y-m-d'))[date('Y-m-d')] ?? [];
+$msgUnread = oas_msg_unread_total($pdo, $uid);
+?>
+<?php if ($annNew || $todayItems || $msgUnread): ?>
+<div class="card oas-today">
+    <?php foreach ($annNew as $a): ?><a class="oas-today-row" href="office.php?tab=announcements"><span class="status-pill info">Pengumuman</span> <?= e($a['title']) ?></a><?php endforeach; ?>
+    <?php if ($msgUnread): ?><a class="oas-today-row" href="office.php?tab=messages"><span class="status-pill warning">Pesan</span> <?= (int)$msgUnread ?> pesan belum dibaca</a><?php endif; ?>
+    <?php foreach (array_slice($todayItems, 0, 5) as $i): ?><a class="oas-today-row" href="<?= e($i['type'] === 'task' ? oas_url(['tab' => 'tasks', 'task' => $i['id']]) : oas_url(['tab' => 'calendar', 'ev' => $i['id']])) ?>"><span class="status-pill <?= $i['type'] === 'task' ? 'success' : 'neutral' ?>">Hari ini</span> <?= e($i['title']) ?> <small class="muted"><?= $i['all_day'] ? 'sepanjang hari' : e(date('H:i', strtotime($i['start']))) ?></small></a><?php endforeach; ?>
+</div>
+<?php endif; ?>
 <div class="oas-kpis">
 <?php foreach ($cards as [$lbl, $val, $sub, $href, $tone]): ?>
     <a class="oas-kpi <?= $tone ?>" href="<?= e($href) ?>"><span><?= e($lbl) ?></span><b><?= (int)$val ?></b><small><?= e($sub) ?></small></a>

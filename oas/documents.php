@@ -4,6 +4,7 @@ $st = (string)($_GET['st'] ?? 'all');
 $stLabels = ['all' => 'Semua', 'draft' => 'Draf', 'under_review' => 'Ditinjau', 'approved' => 'Disetujui', 'archived' => 'Arsip'];
 if (!isset($stLabels[$st])) { $st = 'all'; }
 $q = trim((string)($_GET['q'] ?? ''));
+$cat = (string)($_GET['cat'] ?? ''); if (!in_array($cat, OAS_DOC_CATEGORIES, true)) { $cat = ''; }
 $focus = (int)($_GET['doc'] ?? 0);
 $page = max(1, (int)($_GET['page'] ?? 1)); $per = 12;
 $approvers = array_values(array_filter(oas_approvers($pdo), fn($a) => (int)$a['id'] !== $uid));
@@ -11,36 +12,52 @@ $approvers = array_values(array_filter(oas_approvers($pdo), fn($a) => (int)$a['i
 $where = []; $p = [];
 if (!$mgmt) { $where[] = 'd.owner_id = ?'; $p[] = $uid; }
 if ($st !== 'all') { $where[] = 'd.status = ?'; $p[] = $st; }
-if ($q !== '') { $where[] = '(d.title LIKE ? OR d.file_name LIKE ?)'; array_push($p, "%$q%", "%$q%"); }
+if ($cat !== '') { $where[] = 'd.category = ?'; $p[] = $cat; }
+if ($q !== '') { $where[] = '(d.title LIKE ? OR d.file_name LIKE ? OR d.category LIKE ?)'; array_push($p, "%$q%", "%$q%", "%$q%"); }
 if ($focus) { $where = ['d.id = ?']; $p = [$focus]; if (!$mgmt) { $where[] = '(d.owner_id = ? OR EXISTS (SELECT 1 FROM approvals a WHERE a.document_id = d.id AND a.approver_id = ?))'; array_push($p, $uid, $uid); } }
 $W = $where ? 'WHERE ' . implode(' AND ', $where) : '';
 $c = $pdo->prepare("SELECT COUNT(*) FROM documents d $W"); $c->execute($p); $total = (int)$c->fetchColumn();
 $s = $pdo->prepare("SELECT d.*, u.name owner_name FROM documents d JOIN users u ON u.id = d.owner_id $W ORDER BY d.updated_at DESC, d.id DESC LIMIT $per OFFSET " . (($page - 1) * $per));
 $s->execute($p); $docs = $s->fetchAll();
-$hist = [];
+$hist = []; $vers = [];
 if ($docs) {
+    $idsV = implode(',', array_map('intval', array_column($docs, 'id')));
+    foreach ($pdo->query("SELECT v.*, u.name uname FROM document_versions v LEFT JOIN users u ON u.id = v.uploaded_by WHERE v.document_id IN ($idsV) ORDER BY v.version_no DESC")->fetchAll() as $v) { $vers[(int)$v['document_id']][] = $v; }
     $ids = implode(',', array_map('intval', array_column($docs, 'id')));
     foreach ($pdo->query("SELECT a.*, u.name approver_name FROM approvals a JOIN users u ON u.id = a.approver_id WHERE a.document_id IN ($ids) ORDER BY a.id DESC")->fetchAll() as $a) { $hist[(int)$a['document_id']][] = $a; }
 }
-$self = oas_url(['tab' => 'documents', 'st' => $st === 'all' ? null : $st, 'q' => $q, 'page' => $page > 1 ? $page : null]);
-$base = ['tab' => 'documents', 'q' => $q];
+$self = oas_url(['tab' => 'documents', 'st' => $st === 'all' ? null : $st, 'q' => $q, 'cat' => $cat, 'page' => $page > 1 ? $page : null]);
+$base = ['tab' => 'documents', 'q' => $q, 'cat' => $cat];
+$accept = '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.jpg,.jpeg,.png';
+$approverPick = function (string $label = 'Approver') use ($approvers): string {
+    $h = '';
+    foreach ([1, 2, 3] as $n) {
+        $h .= '<div><label>' . ($n === 1 ? $label . ' langkah 1' : 'Langkah ' . $n . ' (opsional)') . '</label><select name="approver_ids[]"><option value="0">' . ($n === 1 ? '— pilih —' : '— tidak ada —') . '</option>';
+        foreach ($approvers as $a) { $h .= '<option value="' . (int)$a['id'] . '">' . e($a['name']) . ' (' . e($a['roles']) . ')</option>'; }
+        $h .= '</select></div>';
+    }
+    return $h;
+};
 ?>
 <details class="card oas-create"><summary><b>+ Unggah dokumen</b></summary>
     <form method="post" enctype="multipart/form-data" class="oas-form"><?= csrf_field() ?><input type="hidden" name="action" value="doc_upload"><input type="hidden" name="back" value="<?= e($self) ?>">
         <div class="wide"><label for="dt">Judul dokumen</label><input id="dt" name="title" required maxlength="200" placeholder="mis. SOP Retur Barang v2"></div>
-        <div><label for="df">File (maks. 10 MB)</label><input id="df" type="file" name="document" required accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.jpg,.jpeg,.png"></div>
-        <div><label for="da">Ajukan persetujuan ke</label><select id="da" name="approver_id"><option value="0">— simpan sebagai draf —</option><?php foreach ($approvers as $a): ?><option value="<?= (int)$a['id'] ?>"><?= e($a['name']) ?> (<?= e($a['roles']) ?>)</option><?php endforeach; ?></select></div>
+        <div><label for="dc">Kategori</label><select id="dc" name="category"><?php foreach (OAS_DOC_CATEGORIES as $c): ?><option><?= e($c) ?></option><?php endforeach; ?></select></div>
+        <div><label for="df">File (maks. 10 MB)</label><input id="df" type="file" name="document" required accept="<?= $accept ?>"></div>
+        <div class="wide"><small class="muted">Persetujuan bertingkat: pilih 1–3 approver berurutan. Kosongkan semuanya untuk menyimpan sebagai draf.</small></div>
+        <?= $approverPick('Approver') ?>
         <div class="wide"><button class="btn-sm primary">Unggah</button> <small class="muted">PDF, Word, Excel, PowerPoint, TXT, JPG, PNG. Berkas disimpan privat dan hanya dapat dibuka pemilik, approver, serta manager/admin.</small></div>
     </form></details>
 <div class="chips"><?php foreach ($stLabels as $k => $l): ?><a class="chip <?= $st === $k ? 'on' : '' ?>" href="<?= e(oas_url($base + ['st' => $k === 'all' ? null : $k])) ?>"><?= e($l) ?></a><?php endforeach; ?></div>
 <form method="get" class="card oas-filter"><input type="hidden" name="tab" value="documents"><input type="hidden" name="st" value="<?= e($st) ?>">
-    <div><label for="dq">Cari dokumen</label><input id="dq" name="q" value="<?= e($q) ?>" placeholder="judul atau nama file"></div><button class="btn-sm primary">Cari</button><a class="btn-sm" href="office.php?tab=documents">Reset</a></form>
+    <div><label for="dq">Cari dokumen</label><input id="dq" name="q" value="<?= e($q) ?>" placeholder="judul, nama file, atau kategori"></div>
+    <div><label for="dcat">Kategori</label><select id="dcat" name="cat"><option value="">Semua</option><?php foreach (OAS_DOC_CATEGORIES as $c): ?><option <?= $cat === $c ? 'selected' : '' ?>><?= e($c) ?></option><?php endforeach; ?></select></div><button class="btn-sm primary">Cari</button><a class="btn-sm" href="office.php?tab=documents">Reset</a></form>
 
 <?php if (!$docs): ?><div class="card" style="text-align:center;padding:36px"><h3>Belum ada dokumen</h3><p class="muted">Unggah dokumen pertama Anda untuk diajukan ke manager.</p></div><?php endif; ?>
 <div class="oas-tasks">
-<?php foreach ($docs as $d): $mineDoc = (int)$d['owner_id'] === $uid; $h = $hist[(int)$d['id']] ?? []; $last = $h[0] ?? null; $exists = (bool)oas_doc_file($d); ?>
+<?php foreach ($docs as $d): $mineDoc = (int)$d['owner_id'] === $uid; $h = $hist[(int)$d['id']] ?? []; $last = null; foreach ($h as $x) { if (in_array($x['status'], ['approved', 'rejected', 'pending'], true)) { $last = $x; break; } } $exists = (bool)oas_doc_file($d); ?>
     <article class="card oas-task <?= (int)$d['id'] === $focus ? 'focus' : '' ?>" id="doc-<?= (int)$d['id'] ?>">
-        <div class="oas-task-head"><h3><?= e($d['title']) ?></h3><?= badge($d['status']) ?></div>
+        <div class="oas-task-head"><h3><?= e($d['title']) ?></h3><span><span class="status-pill neutral"><?= e($d['category']) ?> · v<?= (int)$d['version_no'] ?></span> <?= badge($d['status']) ?></span></div>
         <p class="oas-meta"><?= e($d['owner_name']) ?> · <?= e($d['file_name'] ?: '-') ?><?= $d['file_size'] ? ' (' . e(oas_human_size($d['file_size'])) . ')' : '' ?> · diperbarui <?= e(time_ago($d['updated_at'])) ?></p>
         <?php if ($last): ?><p class="oas-note <?= $last['status'] === 'rejected' ? 'bad' : '' ?>"><b><?= e($last['approver_name']) ?></b> — <?= e(status_label($last['status'])) ?><?= $last['comments'] ? ': ' . e($last['comments']) : '' ?></p><?php endif; ?>
         <div class="oas-task-actions">
@@ -51,12 +68,28 @@ $base = ['tab' => 'documents', 'q' => $q];
         <?php if ($mineDoc && $d['status'] === 'draft'): ?>
         <details class="oas-more" <?= (int)$d['id'] === $focus ? 'open' : '' ?>><summary>Ajukan untuk persetujuan</summary>
             <form method="post" enctype="multipart/form-data" class="oas-form"><?= csrf_field() ?><input type="hidden" name="action" value="doc_resubmit"><input type="hidden" name="document_id" value="<?= (int)$d['id'] ?>"><input type="hidden" name="back" value="<?= e($self) ?>">
-                <div><label>Approver</label><select name="approver_id" required><option value="">Pilih…</option><?php foreach ($approvers as $a): ?><option value="<?= (int)$a['id'] ?>"><?= e($a['name']) ?></option><?php endforeach; ?></select></div>
-                <div><label>Ganti file (opsional)</label><input type="file" name="document" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.jpg,.jpeg,.png"></div>
+                <?= $approverPick('Approver') ?>
+                <div><label>Ganti file (opsional, jadi versi baru)</label><input type="file" name="document" accept="<?= $accept ?>"></div>
+                <div><label>Catatan versi lama</label><input name="note" maxlength="300" placeholder="mis. Sebelum revisi harga"></div>
                 <div class="wide"><button class="btn-sm primary">Ajukan</button></div></form></details>
         <?php endif; ?>
-        <?php if (count($h) > 1): ?><details class="oas-more"><summary>Riwayat persetujuan (<?= count($h) ?>)</summary><?php foreach ($h as $a): ?><div class="oas-comment"><b><?= e($a['approver_name']) ?></b> · <?= badge($a['status']) ?> <small><?= e(fmt_dt($a['decided_at'] ?: $a['created_at'])) ?></small><?= $a['comments'] ? '<br>' . e($a['comments']) : '' ?></div><?php endforeach; ?></details><?php endif; ?>
+        <?php if ($mineDoc && in_array($d['status'], ['draft', 'approved'], true)): ?>
+        <details class="oas-more"><summary>Unggah versi baru</summary>
+            <form method="post" enctype="multipart/form-data" class="oas-form"><?= csrf_field() ?><input type="hidden" name="action" value="doc_new_version"><input type="hidden" name="document_id" value="<?= (int)$d['id'] ?>"><input type="hidden" name="back" value="<?= e($self) ?>">
+                <div><label>File versi <?= (int)$d['version_no'] + 1 ?></label><input type="file" name="document" required accept="<?= $accept ?>"></div>
+                <div><label>Catatan untuk versi <?= (int)$d['version_no'] ?> (sebelumnya)</label><input name="note" maxlength="300"></div>
+                <div class="wide"><small class="muted">Dokumen kembali ke draf dan perlu diajukan ulang. Versi lama tetap tersimpan.</small> <button class="btn-sm primary">Unggah versi</button></div></form></details>
+        <?php endif; ?>
+        <?php if ($mineDoc || $mgmt): ?>
+        <details class="oas-more"><summary>Ubah judul / kategori</summary>
+            <form method="post" class="oas-form"><?= csrf_field() ?><input type="hidden" name="action" value="doc_meta"><input type="hidden" name="document_id" value="<?= (int)$d['id'] ?>"><input type="hidden" name="back" value="<?= e($self) ?>">
+                <div class="wide"><label>Judul</label><input name="title" required maxlength="200" value="<?= e($d['title']) ?>"></div>
+                <div><label>Kategori</label><select name="category"><?php foreach (OAS_DOC_CATEGORIES as $c): ?><option <?= $d['category'] === $c ? 'selected' : '' ?>><?= e($c) ?></option><?php endforeach; ?></select></div>
+                <div><label>&nbsp;</label><button class="btn-sm primary">Simpan</button></div></form></details>
+        <?php endif; ?>
+        <?php $dv = $vers[(int)$d['id']] ?? []; if ($dv): ?><details class="oas-more"><summary>Versi sebelumnya (<?= count($dv) ?>)</summary><?php foreach ($dv as $v): ?><div class="oas-comment"><b>v<?= (int)$v['version_no'] ?></b> · <?= e($v['file_name'] ?: '-') ?> <small><?= e(fmt_dt($v['created_at'])) ?></small><?= $v['note'] ? '<br>' . e($v['note']) : '' ?><br><a class="text-link" href="document_download.php?id=<?= (int)$d['id'] ?>&amp;v=<?= (int)$v['version_no'] ?>" target="_blank" rel="noopener">Buka</a> · <a class="text-link" href="document_download.php?id=<?= (int)$d['id'] ?>&amp;v=<?= (int)$v['version_no'] ?>&amp;dl=1">Unduh</a></div><?php endforeach; ?></details><?php endif; ?>
+        <?php if (count($h) > 1): ?><details class="oas-more"><summary>Riwayat persetujuan (<?= count($h) ?>)</summary><?php foreach ($h as $a): ?><div class="oas-comment"><b><?= e($a['approver_name']) ?></b> · langkah <?= (int)$a['step'] ?> · <?= badge($a['status']) ?> <small><?= e(fmt_dt($a['decided_at'] ?: $a['created_at'])) ?></small><?= $a['comments'] ? '<br>' . e($a['comments']) : '' ?></div><?php endforeach; ?></details><?php endif; ?>
     </article>
 <?php endforeach; ?>
 </div>
-<?= oas_pager($total, $per, $page, ['tab' => 'documents', 'st' => $st === 'all' ? null : $st, 'q' => $q]) ?>
+<?= oas_pager($total, $per, $page, ['tab' => 'documents', 'st' => $st === 'all' ? null : $st, 'q' => $q, 'cat' => $cat]) ?>

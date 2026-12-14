@@ -165,6 +165,25 @@ Upgrade dari versi sebelumnya: impor `sql/07_migration_oas.sql`; dokumen lama di
 
 Upgrade: impor `sql/08_migration_monthly_reports.sql`.
 
+## OAS v2.6 — komunikasi, kalender, alur kerja, dokumen
+
+Semua ada di `office.php` (tab baru di samping Pesanan/Stok/Tugas/Dokumen):
+
+- **Kalender** — tampilan bulan + agenda harian + 14 hari ke depan. Menggabungkan acara (rapat, pengingat, tenggat, lainnya) dan tenggat tugas Anda. Acara bisa multi-hari/sepanjang hari, punya peserta (undangan + RSVP hadir/tidak), pengingat (15 menit/1 jam/1 hari), dan visibilitas *tim* atau *pribadi*.
+- **Pesan** — percakapan antarpegawai (langsung atau grup, ada subjek opsional). Penanda belum dibaca per pengguna, satu notifikasi belum-dibaca per percakapan.
+- **Pengumuman** — dibuat manager/admin, bisa disematkan dan diberi masa berlaku. Semua pegawai diberi notifikasi; pembuat melihat jumlah pembaca.
+- **Persetujuan bertingkat** — dokumen diajukan ke 1–3 approver berurutan (maks. 4 di backend). Langkah berikutnya aktif hanya setelah langkah sebelumnya disetujui; penolakan di langkah mana pun mengembalikan dokumen ke draf dan membatalkan langkah yang tersisa.
+- **Delegasi** — manager/admin menunjuk pengganti untuk periode tertentu (maks. 90 hari). Persetujuan yang sedang menunggu ikut dialihkan, pengajuan baru langsung ke pengganti.
+- **Eskalasi & pengingat** — batas keputusan 48 jam per langkah; lewat itu approver diingatkan, 24 jam kemudian persetujuan dieskalasi ke admin (admin dapat memutuskan; dicatat di audit). Dijalankan oleh cron.
+- **Dokumen** — kategori (Umum, Keuangan, Operasional, Pemasaran, SDM, Pemasok, Hukum), pencarian + filter kategori, dan **versi**: unggah versi baru menyimpan versi lama (dapat dibuka/diunduh dari riwayat versi). Dokumen yang disetujui yang diberi versi baru kembali ke draf.
+- **Tugas berulang** — harian/mingguan/bulanan dengan batas akhir opsional. Saat tugas selesai, kemunculan berikutnya dibuat otomatis (sekali; tanggal akhir bulan disesuaikan).
+- **Audit** (khusus admin) — seluruh `audit_logs` dengan filter pengguna/aksi/tabel/tanggal/pencarian, detail sebelum-sesudah, dan ekspor CSV (sel dilindungi dari injeksi rumus; ekspor tercatat).
+
+**Cron** (satu pekerjaan untuk semuanya; aman dijalankan sering):
+`*/5 * * * * php /path/oas_cron.php` — membatalkan pesanan kedaluwarsa, mengirim pengingat/eskalasi persetujuan, pengingat acara, dan pengingat tenggat tugas.
+
+Upgrade database yang sudah ada: impor `sql/09_migration_oas_v26.sql` (aman dijalankan ulang).
+
 ## Data demo (seed)
 
 Dibuat relatif terhadap waktu impor sehingga dashboard selalu "segar": 10 pengguna, 14 produk / 90 variasi, 380 pesanan 60 hari terakhir (semua status), mutasi stok konsisten, 5 supplier + penawaran, 9 PO historis, 2 evaluasi DSS, tugas, dokumen & persetujuan, 13 artikel KMS. Skenario sengaja ditanam agar sistem pakar punya sesuatu untuk disimpulkan: stok kritis dengan/tanpa keputusan DSS, lonjakan permintaan, PO dalam perjalanan, dead stock, overstock, margin tipis, keluhan kualitas, pesanan belum dibayar, SLA pengiriman terlewat, paket tertahan, persetujuan tertunda, dan supplier berisiko.
