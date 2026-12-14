@@ -37,7 +37,7 @@ $c = $pdo->prepare("SELECT COUNT(*) FROM notifications WHERE $W"); $c->execute([
 $unread = $pdo->prepare('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_read = 0'); $unread->execute([$uid]); $unread = (int)$unread->fetchColumn();
 $s = $pdo->prepare("SELECT * FROM notifications WHERE $W ORDER BY created_at DESC, id DESC LIMIT $per OFFSET " . (($page - 1) * $per));
 $s->execute([$uid]); $rows = $s->fetchAll();
-$typeLabel = ['leave' => 'Cuti', 'message' => 'Pesan', 'announcement' => 'Pengumuman', 'event' => 'Kalender', 'order' => 'Pesanan', 'payment' => 'Pembayaran', 'task' => 'Tugas', 'approval' => 'Persetujuan', 'review_photo' => 'Foto ulasan', 'knowledge_request' => 'Pengetahuan', 'alert' => 'Peringatan', 'expert_system' => 'Sistem pakar'];
+$typeLabel = ['leave' => 'Cuti', 'message' => 'Pesan', 'announcement' => 'Pengumuman', 'event' => 'Kalender', 'order' => 'Pesanan', 'payment' => 'Pembayaran', 'task' => 'Tugas', 'approval' => 'Persetujuan', 'review_photo' => 'Foto ulasan', 'procurement' => 'Pengadaan', 'knowledge_request' => 'Pengetahuan', 'alert' => 'Peringatan', 'expert_system' => 'Sistem pakar'];
 
 $pageTitle = 'Notifikasi';
 include 'layout_top.php';

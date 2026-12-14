@@ -281,6 +281,8 @@ function oas_notification_link(array $n): ?string
         case 'event': return 'office.php?tab=calendar&ev=' . $id;
         case 'report': return 'mis_monthly.php?snap=' . $id;
         case 'report_request': return 'mis_report_requests.php';
+        case 'dss_evaluation': return 'dss_evaluation.php?id=' . $id;
+        case 'supplier_po': return 'dss_po_view.php?id=' . $id;
     }
     return null;
 }

@@ -4,11 +4,103 @@ declare(strict_types=1);
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/functions.php';
 
-/** Modul DSS supplier hanya dapat digunakan oleh administrator. */
-function dss_require_admin(): array
+/**
+ * Modul DSS pemilihan supplier dikelola MANAGER (pengambil keputusan).
+ * - manager : penuh (evaluasi, persetujuan, penerbitan PO, data supplier)
+ * - staff   : menyiapkan (evaluasi s.d. hitung, data supplier/penawaran, penerimaan barang) — tidak menyetujui / menerbitkan PO
+ * - admin   : hanya melihat (pengawasan & audit)
+ */
+function dss_require_access(): array
 {
     global $pdo;
-    return need_role($pdo, ['admin']);
+    return need_role($pdo, ['admin', 'manager', 'staff']);
+}
+
+/** Izin per aksi: prepare | master | receive | approve | po. */
+function dss_can(string $action): bool
+{
+    $manager = has_any(['manager']);
+    $staff = has_any(['staff']);
+    return match ($action) {
+        'approve', 'po' => $manager,
+        'prepare', 'master', 'receive' => $manager || $staff,
+        default => false,
+    };
+}
+
+function dss_guard(string $action): void
+{
+    if (!dss_can($action)) {
+        throw new RuntimeException($action === 'approve' || $action === 'po'
+            ? 'Aksi ini hanya dapat dilakukan oleh Manager.'
+            : 'Peran Anda hanya dapat melihat modul ini. Aksi ditolak.');
+    }
+}
+
+function dss_role_label(): string
+{
+    if (has_any(['manager'])) return 'Manager';
+    if (has_any(['staff'])) return 'Staf (penyusun)';
+    return 'Administrator (hanya lihat)';
+}
+
+/** Analisis sensitivitas: geser bobot tiap kriteria ±$step poin persentase (bobot lain disesuaikan proporsional). */
+function dss_sensitivity(PDO $pdo, int $evaluationId, float $step = 10.0): array
+{
+    $stmt = $pdo->prepare("SELECT r.candidate_id, r.calculation_details, s.name AS supplier_name FROM dss_evaluation_results r
+        JOIN dss_evaluation_candidates c ON c.id=r.candidate_id JOIN suppliers s ON s.id=c.supplier_id
+        WHERE c.evaluation_id=? AND c.candidate_status='included'");
+    $stmt->execute([$evaluationId]);
+    $cands = [];
+    $crit = [];
+    foreach ($stmt->fetchAll() as $row) {
+        $details = json_decode((string)$row['calculation_details'], true);
+        if (!is_array($details)) continue;
+        $cands[(int)$row['candidate_id']] = ['name' => $row['supplier_name'], 'n' => []];
+        foreach ($details as $d) {
+            $cid = (int)$d['criterion_id'];
+            $crit[$cid] = ['name' => $d['criterion_name'], 'w' => (float)$d['weight_percent']];
+            $cands[(int)$row['candidate_id']]['n'][$cid] = (float)$d['normalized_value'];
+        }
+    }
+    if (count($cands) < 2 || !$crit) return ['base' => null, 'rows' => [], 'changes' => 0, 'margin' => null];
+    $rank = static function (array $weights) use ($cands): array {
+        $tot = [];
+        foreach ($cands as $id => $c) {
+            $t = 0.0;
+            foreach ($weights as $cid => $w) $t += ($c['n'][$cid] ?? 0.0) * $w / 100.0;
+            $tot[$id] = $t;
+        }
+        arsort($tot);
+        return $tot;
+    };
+    $baseW = array_map(static fn($c) => $c['w'], $crit);
+    $base = $rank($baseW);
+    $keys = array_keys($base);
+    $baseWinner = $keys[0];
+    $margin = $base[$keys[0]] - $base[$keys[1]];
+    $rows = [];
+    $changes = 0;
+    foreach ($crit as $cid => $c) {
+        foreach ([-$step, $step] as $delta) {
+            $newW = max(0.0, min(100.0, $c['w'] + $delta));
+            $w = $baseW;
+            $rest = 100.0 - $c['w'];
+            foreach ($w as $k => $v) $w[$k] = $k === $cid ? $newW : ($rest > 0 ? $v * (100.0 - $newW) / $rest : (100.0 - $newW) / max(1, count($w) - 1));
+            $t = $rank($w);
+            $k2 = array_keys($t);
+            $changed = $k2[0] !== $baseWinner;
+            if ($changed) $changes++;
+            $rows[] = ['criterion' => $c['name'], 'delta' => $delta, 'new_weight' => $newW, 'winner' => $cands[$k2[0]]['name'], 'changed' => $changed];
+        }
+    }
+    return ['base' => $cands[$baseWinner]['name'], 'rows' => $rows, 'changes' => $changes, 'margin' => $margin];
+}
+
+/** Penerima notifikasi DSS: seluruh Manager aktif. */
+function dss_notify_managers(PDO $pdo, string $title, string $msg, string $rt, int $rid): void
+{
+    try { notify_roles($pdo, ['manager'], 'procurement', $title, $msg, $rt, $rid); } catch (Throwable $e) { error_log('DSS notify failed: ' . $e->getMessage()); }
 }
 
 function dss_missing_tables(): array
@@ -338,4 +430,161 @@ function dss_calculate_saw(PDO $pdo, int $evaluationId): array
     }
 
     return $results;
+}
+
+/* ===================== Purchase Order supplier (v2.8) ===================== */
+
+const DSS_PO_TRANSITIONS = [
+    'draft' => ['ordered', 'cancelled'],
+    'ordered' => ['cancelled'],             // penerimaan mengubah status ke partially_received/received secara otomatis
+    'partially_received' => [],
+    'received' => [],
+    'cancelled' => [],
+];
+
+function dss_po_next_number(PDO $pdo): string
+{
+    $max = (int)$pdo->query("SELECT COALESCE(MAX(CAST(SUBSTRING(po_number, 7) AS UNSIGNED)),0) FROM supplier_purchase_orders WHERE po_number REGEXP '^PO-NA-[0-9]+$'")->fetchColumn();
+    return 'PO-NA-' . str_pad((string)($max + 1), 4, '0', STR_PAD_LEFT);
+}
+
+/** Supplier terpilih (peringkat 1) dari evaluasi yang sudah disetujui. */
+function dss_evaluation_winner(PDO $pdo, int $evaluationId): ?array
+{
+    $s = $pdo->prepare("SELECT e.id, e.title, e.target_variation_id, c.supplier_id, c.supplier_product_id, sp.purchase_price, sp.minimum_order_qty, sp.lead_time_days, sp.shipping_cost, s.name AS supplier_name
+        FROM dss_evaluations e JOIN dss_evaluation_candidates c ON c.evaluation_id=e.id
+        JOIN dss_evaluation_results r ON r.candidate_id=c.id AND r.is_recommended=1
+        JOIN suppliers s ON s.id=c.supplier_id LEFT JOIN supplier_products sp ON sp.id=c.supplier_product_id
+        WHERE e.id=? AND e.status='approved' LIMIT 1");
+    $s->execute([$evaluationId]);
+    return $s->fetch() ?: null;
+}
+
+/** Buat PO multi-item. $items: [['variation_id','offer_id','qty','unit_cost'], ...]. */
+function dss_po_create(PDO $pdo, int $userId, array $d, array $items): int
+{
+    $supplierId = (int)($d['supplier_id'] ?? 0);
+    $evaluationId = (int)($d['evaluation_id'] ?? 0);
+    $orderDate = (string)($d['order_date'] ?? '');
+    $expected = (string)($d['expected_delivery_date'] ?? '');
+    foreach (['tanggal pemesanan' => $orderDate, 'estimasi penerimaan' => $expected] as $label => $v) {
+        if ($v === '' && $label === 'estimasi penerimaan') continue;
+        $o = DateTimeImmutable::createFromFormat('!Y-m-d', $v);
+        if (!$o || $o->format('Y-m-d') !== $v) throw new RuntimeException('Format ' . $label . ' tidak valid.');
+    }
+    if ($expected !== '' && $expected < $orderDate) throw new RuntimeException('Estimasi penerimaan tidak boleh sebelum tanggal pemesanan.');
+    $shipping = (float)($d['shipping_cost'] ?? 0); $other = (float)($d['other_cost'] ?? 0);
+    if ($shipping < 0 || $other < 0) throw new RuntimeException('Biaya tambahan tidak boleh negatif.');
+    $notes = trim((string)($d['notes'] ?? ''));
+    if (mb_strlen($notes) > 6000) throw new RuntimeException('Catatan terlalu panjang.');
+
+    $sup = $pdo->prepare('SELECT status FROM suppliers WHERE id=?'); $sup->execute([$supplierId]);
+    $supStatus = $sup->fetchColumn();
+    if ($supStatus !== 'active') throw new RuntimeException('PO baru hanya dapat dibuat untuk supplier aktif.');
+
+    if ($evaluationId > 0) {
+        $win = dss_evaluation_winner($pdo, $evaluationId);
+        if (!$win) throw new RuntimeException('Evaluasi belum disetujui atau tidak ditemukan.');
+        if ((int)$win['supplier_id'] !== $supplierId) throw new RuntimeException('PO dari evaluasi harus memakai supplier terpilih: ' . $win['supplier_name'] . '.');
+    }
+    $clean = [];
+    $seen = [];
+    foreach ($items as $it) {
+        $vid = (int)($it['variation_id'] ?? 0); $qty = filter_var($it['qty'] ?? 0, FILTER_VALIDATE_INT); $cost = filter_var($it['unit_cost'] ?? null, FILTER_VALIDATE_FLOAT);
+        if ($vid === 0 && !$qty) continue;                 // baris kosong
+        if ($vid < 1 || $qty === false || $qty < 1 || $cost === false || $cost < 0) throw new RuntimeException('Setiap item wajib memiliki produk, jumlah ≥ 1 dan harga ≥ 0.');
+        if (isset($seen[$vid])) throw new RuntimeException('Produk yang sama tidak boleh muncul dua kali dalam satu PO.');
+        $seen[$vid] = true;
+        $chk = $pdo->prepare('SELECT id FROM product_variations WHERE id=? AND is_active=1'); $chk->execute([$vid]);
+        if (!$chk->fetchColumn()) throw new RuntimeException('Variasi produk tidak ditemukan atau nonaktif.');
+        $offerId = (int)($it['offer_id'] ?? 0);
+        if ($offerId === 0) {
+            $f = $pdo->prepare('SELECT id FROM supplier_products WHERE supplier_id=? AND variation_id=? AND is_active=1 LIMIT 1'); $f->execute([$supplierId, $vid]);
+            $offerId = (int)($f->fetchColumn() ?: 0);
+        }
+        if ($offerId > 0) {
+            $o = $pdo->prepare('SELECT supplier_id, variation_id FROM supplier_products WHERE id=? AND is_active=1'); $o->execute([$offerId]); $off = $o->fetch();
+            if (!$off || (int)$off['supplier_id'] !== $supplierId || (int)$off['variation_id'] !== $vid) throw new RuntimeException('Penawaran harus cocok dengan supplier dan produk.');
+        }
+        $clean[] = ['v' => $vid, 'o' => $offerId ?: null, 'q' => $qty, 'c' => $cost];
+    }
+    if (!$clean) throw new RuntimeException('Tambahkan minimal satu item.');
+    $subtotal = 0.0; foreach ($clean as $c) $subtotal += $c['q'] * $c['c'];
+    $status = (($d['issue'] ?? '') === '1') ? 'ordered' : 'draft';
+
+    $pdo->beginTransaction();
+    try {
+        $number = dss_po_next_number($pdo);
+        $pdo->prepare('INSERT INTO supplier_purchase_orders (po_number,supplier_id,evaluation_id,status,order_date,expected_delivery_date,subtotal,shipping_cost,other_cost,total_amount,notes,created_by,ordered_by,ordered_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+            ->execute([$number, $supplierId, $evaluationId ?: null, $status, $orderDate, $expected ?: null, $subtotal, $shipping, $other, $subtotal + $shipping + $other, $notes ?: null, $userId, $status === 'ordered' ? $userId : null, $status === 'ordered' ? date('Y-m-d H:i:s') : null]);
+        $poId = (int)$pdo->lastInsertId();
+        $ins = $pdo->prepare('INSERT INTO supplier_purchase_order_items (purchase_order_id,variation_id,supplier_product_id,quantity_ordered,unit_cost,line_total) VALUES (?,?,?,?,?,?)');
+        foreach ($clean as $c) $ins->execute([$poId, $c['v'], $c['o'], $c['q'], $c['c'], $c['q'] * $c['c']]);
+        $pdo->commit();
+    } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
+    dss_audit($pdo, $userId, 'create', 'supplier_purchase_orders', $poId, null, ['po_number' => $number, 'supplier_id' => $supplierId, 'evaluation_id' => $evaluationId ?: null, 'status' => $status, 'items' => count($clean), 'total' => $subtotal + $shipping + $other]);
+    return $poId;
+}
+
+function dss_po_transition(PDO $pdo, int $poId, string $to, int $userId, string $reason = ''): void
+{
+    $pdo->beginTransaction();
+    try {
+        $s = $pdo->prepare('SELECT * FROM supplier_purchase_orders WHERE id=? FOR UPDATE'); $s->execute([$poId]); $po = $s->fetch();
+        if (!$po) throw new RuntimeException('PO tidak ditemukan.');
+        if (!in_array($to, DSS_PO_TRANSITIONS[$po['status']] ?? [], true)) throw new RuntimeException('Perubahan status ' . dss_status_label($po['status']) . ' → ' . dss_status_label($to) . ' tidak diizinkan.');
+        if ($to === 'cancelled' && $reason === '') throw new RuntimeException('Alasan pembatalan wajib diisi.');
+        $notes = $po['notes'];
+        if ($to === 'cancelled') $notes = trim(($notes ? $notes . "\n" : '') . '[Dibatalkan] ' . $reason);
+        $pdo->prepare('UPDATE supplier_purchase_orders SET status=?, notes=?, ordered_by=IF(?="ordered",?,ordered_by), ordered_at=IF(?="ordered",NOW(),ordered_at) WHERE id=?')->execute([$to, $notes, $to, $userId, $to, $poId]);
+        $pdo->commit();
+    } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
+    dss_audit($pdo, $userId, 'po_' . $to, 'supplier_purchase_orders', $poId, ['status' => $po['status']], ['status' => $to, 'reason' => $reason ?: null]);
+}
+
+/** Catat penerimaan (nilai kumulatif per item). Menambah stok sebesar selisih jumlah lolos kualitas. */
+function dss_po_receive(PDO $pdo, int $poId, array $lines, string $receivedDate, int $userId): void
+{
+    $o = DateTimeImmutable::createFromFormat('!Y-m-d', $receivedDate);
+    if (!$o || $o->format('Y-m-d') !== $receivedDate) throw new RuntimeException('Tanggal penerimaan tidak valid.');
+    if ($receivedDate > date('Y-m-d')) throw new RuntimeException('Tanggal penerimaan tidak boleh di masa depan.');
+    $pdo->beginTransaction();
+    try {
+        $s = $pdo->prepare('SELECT * FROM supplier_purchase_orders WHERE id=? FOR UPDATE'); $s->execute([$poId]); $po = $s->fetch();
+        if (!$po) throw new RuntimeException('PO tidak ditemukan.');
+        if (!in_array($po['status'], ['ordered', 'partially_received'], true)) throw new RuntimeException('Penerimaan hanya dapat dicatat untuk PO berstatus Dipesan atau Diterima sebagian.');
+        if ($receivedDate < $po['order_date']) throw new RuntimeException('Tanggal penerimaan tidak boleh sebelum tanggal pemesanan.');
+        $it = $pdo->prepare('SELECT * FROM supplier_purchase_order_items WHERE purchase_order_id=? FOR UPDATE'); $it->execute([$poId]); $items = $it->fetchAll();
+        $upd = $pdo->prepare('UPDATE supplier_purchase_order_items SET quantity_received=?, quantity_accepted=? WHERE id=?');
+        $stockSel = $pdo->prepare('SELECT stock FROM product_variations WHERE id=? FOR UPDATE');
+        $stockUpd = $pdo->prepare('UPDATE product_variations SET stock=? WHERE id=?');
+        $mov = $pdo->prepare("INSERT INTO inventory_movements (variation_id,movement_type,quantity,stock_before,stock_after,reference_type,reference_id,notes,created_by) VALUES (?,?,?,?,?,?,?,?,?)");
+        $allFull = true; $anyReceived = false; $stockAdded = 0; $changes = [];
+        foreach ($items as $item) {
+            $iid = (int)$item['id'];
+            $rec = filter_var($lines[$iid]['received'] ?? $item['quantity_received'], FILTER_VALIDATE_INT);
+            $acc = filter_var($lines[$iid]['accepted'] ?? $item['quantity_accepted'], FILTER_VALIDATE_INT);
+            if ($rec === false || $acc === false || $rec < 0 || $acc < 0) throw new RuntimeException('Jumlah diterima/lolos harus bilangan bulat ≥ 0.');
+            if ($rec < (int)$item['quantity_received'] || $acc < (int)$item['quantity_accepted']) throw new RuntimeException('Jumlah penerimaan bersifat kumulatif dan tidak boleh lebih kecil dari yang sudah dicatat.');
+            if ($rec > (int)$item['quantity_ordered']) throw new RuntimeException('Jumlah diterima tidak boleh melebihi jumlah dipesan.');
+            if ($acc > $rec) throw new RuntimeException('Jumlah lolos kualitas tidak boleh melebihi jumlah diterima.');
+            $delta = $acc - (int)$item['quantity_accepted'];
+            if ($rec !== (int)$item['quantity_received'] || $acc !== (int)$item['quantity_accepted']) $changes[] = $iid;
+            $upd->execute([$rec, $acc, $iid]);
+            if ($delta > 0) {
+                $stockSel->execute([(int)$item['variation_id']]); $before = (int)$stockSel->fetchColumn();
+                $stockUpd->execute([$before + $delta, (int)$item['variation_id']]);
+                $mov->execute([(int)$item['variation_id'], 'purchase', $delta, $before, $before + $delta, 'supplier_po', $poId, 'Penerimaan ' . $po['po_number'], $userId]);
+                $stockAdded += $delta;
+            }
+            if ($rec > 0) $anyReceived = true;
+            if ($rec < (int)$item['quantity_ordered']) $allFull = false;
+        }
+        if (!$changes) throw new RuntimeException('Tidak ada perubahan jumlah penerimaan.');
+        $newStatus = $allFull ? 'received' : ($anyReceived ? 'partially_received' : $po['status']);
+        $pdo->prepare('UPDATE supplier_purchase_orders SET status=?, received_date=? WHERE id=?')->execute([$newStatus, $receivedDate, $poId]);
+        $pdo->commit();
+    } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
+    dss_audit($pdo, $userId, 'po_receive', 'supplier_purchase_orders', $poId, ['status' => $po['status']], ['status' => $newStatus, 'received_date' => $receivedDate, 'stock_added' => $stockAdded]);
+    if ($newStatus === 'received') dss_notify_managers($pdo, 'PO diterima penuh', $po['po_number'] . ' telah diterima penuh; stok bertambah ' . $stockAdded . ' unit (lolos kualitas).', 'supplier_po', $poId);
 }

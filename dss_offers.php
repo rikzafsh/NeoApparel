@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/dss_functions.php';
-$admin = dss_require_admin();
+$me = dss_require_access();
 $pageTitle = 'Penawaran Supplier';
 $error = '';
 $success = isset($_GET['saved']) ? 'Data penawaran berhasil disimpan.' : '';
@@ -22,6 +22,7 @@ if (!$schemaMissing) {
 if (!$schemaMissing && $_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         check_csrf();
+        dss_guard('master');
         if (($_POST['action'] ?? '') !== 'save_offer') throw new RuntimeException('Aksi tidak dikenal.');
         $id = (int)($_POST['id'] ?? 0);
         $supplierId = (int)($_POST['supplier_id'] ?? 0);
@@ -51,14 +52,14 @@ if (!$schemaMissing && $_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$old) throw new RuntimeException('Penawaran yang akan diperbarui tidak ditemukan.');
             $stmt = $pdo->prepare('UPDATE supplier_products SET supplier_id=?, variation_id=?, supplier_sku=?, purchase_price=?, minimum_order_qty=?, lead_time_days=?, shipping_cost=?, quote_date=?, quote_valid_until=?, is_active=?, notes=? WHERE id=?');
             $stmt->execute([$supplierId,$variationId,$supplierSku?:null,$price,$minimumQty,$leadTime,$shipping,$quoteDate?:null,$validUntil?:null,$active,$notes?:null,$id]);
-            dss_audit($pdo, (int)$admin['id'], 'update', 'supplier_products', $id, $old, ['supplier_id'=>$supplierId,'variation_id'=>$variationId,'purchase_price'=>$price,'is_active'=>$active]);
+            dss_audit($pdo, (int)$me['id'], 'update', 'supplier_products', $id, $old, ['supplier_id'=>$supplierId,'variation_id'=>$variationId,'purchase_price'=>$price,'is_active'=>$active]);
         } else {
             $stmt = $pdo->prepare("INSERT INTO supplier_products (supplier_id, variation_id, supplier_sku, purchase_price, minimum_order_qty, lead_time_days, shipping_cost, quote_date, quote_valid_until, is_active, notes)
                 VALUES (?,?,?,?,?,?,?,?,?,?,?)
                 ON DUPLICATE KEY UPDATE supplier_sku=VALUES(supplier_sku), purchase_price=VALUES(purchase_price), minimum_order_qty=VALUES(minimum_order_qty), lead_time_days=VALUES(lead_time_days), shipping_cost=VALUES(shipping_cost), quote_date=VALUES(quote_date), quote_valid_until=VALUES(quote_valid_until), is_active=VALUES(is_active), notes=VALUES(notes), updated_at=CURRENT_TIMESTAMP");
             $stmt->execute([$supplierId,$variationId,$supplierSku?:null,$price,$minimumQty,$leadTime,$shipping,$quoteDate?:null,$validUntil?:null,$active,$notes?:null]);
             $find = $pdo->prepare('SELECT id FROM supplier_products WHERE supplier_id=? AND variation_id=?'); $find->execute([$supplierId,$variationId]); $id = (int)$find->fetchColumn();
-            dss_audit($pdo, (int)$admin['id'], 'save', 'supplier_products', $id, null, ['supplier_id'=>$supplierId,'variation_id'=>$variationId,'purchase_price'=>$price,'is_active'=>$active]);
+            dss_audit($pdo, (int)$me['id'], 'save', 'supplier_products', $id, null, ['supplier_id'=>$supplierId,'variation_id'=>$variationId,'purchase_price'=>$price,'is_active'=>$active]);
         }
         go('dss_offers.php?saved=1');
     } catch (Throwable $e) {
@@ -78,6 +79,7 @@ include __DIR__ . '/layout_top.php';
 <?php if ($error): ?><div class="alert error"><?= e($error) ?></div><?php endif; ?><?php if ($success): ?><div class="alert success"><?= e($success) ?></div><?php endif; ?>
 <?php if (!$suppliers): ?><div class="dss-empty-note"><strong>Tambahkan supplier aktif terlebih dahulu.</strong><p>Penawaran terhubung dengan data supplier. Tambahkan data lewat halaman master supplier.</p><a class="btn primary" href="dss_suppliers.php">Tambah supplier →</a></div><?php endif; ?>
 <section class="dss-grid-supplier">
+    <?php if (dss_can('master')): ?>
     <article class="panel-card"><div class="panel-heading"><div><h2><?= $editing ? 'Ubah penawaran' : 'Tambah penawaran' ?></h2><p>Satu supplier hanya memiliki satu penawaran terkini per variasi SKU.</p></div><span class="dss-step-badge">02</span></div>
     <form method="post" class="dss-form-grid">
         <input type="hidden" name="csrf_token" value="<?= e(csrf()) ?>"><input type="hidden" name="action" value="save_offer"><input type="hidden" name="id" value="<?= (int)($editing['id'] ?? 0) ?>">
@@ -94,6 +96,7 @@ include __DIR__ . '/layout_top.php';
         <div class="dss-field full"><label for="notes">Catatan penawaran</label><textarea name="notes" id="notes" rows="3" maxlength="500"><?= e($editing['notes'] ?? '') ?></textarea></div>
         <div class="dss-field full dss-form-actions"><button class="btn primary" type="submit"><?= $editing ? 'Simpan penawaran' : 'Simpan penawaran' ?></button><?php if($editing): ?><a class="btn ghost" href="dss_offers.php">Batal</a><?php endif; ?></div>
     </form></article>
+    <?php endif; ?>
     <aside class="panel-card dss-tip-card"><span class="dss-tip-icon">↗</span><h2>Penawaran bukan data transaksi</h2><p>Data di halaman ini adalah penawaran terkini yang dipakai untuk membandingkan supplier. Setelah pembelian dilakukan, histori penerimaan sebaiknya direkam di tabel purchase order agar kualitas dan ketepatan waktu dapat dihitung dari data aktual.</p><div class="dss-mini-note"><strong>Nilai otomatis saat menambah kandidat</strong><span>Harga, MOQ, lead time, dan termin pembayaran dapat disalin ke matriks penilaian. Nilai kualitas/pelayanan tetap perlu riwayat atau input administrator.</span></div></aside>
 </section>
 <section class="panel-card dss-table-panel"><div class="panel-heading"><div><h2>Daftar penawaran</h2><p>Gunakan pencarian berdasarkan nama produk, SKU, atau supplier.</p></div><span class="dss-table-count"><?= count($offers) ?> penawaran</span></div>

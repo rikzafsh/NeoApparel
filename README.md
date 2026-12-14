@@ -21,7 +21,7 @@ Tanpa Apache: `php -S localhost:8000` di folder proyek.
 
 | Peran | Email | Yang bisa dicoba |
 |---|---|---|
-| Administrator | admin@neoapparel.test | DSS, token API, semua modul |
+| Administrator | admin@neoapparel.test | token API, audit, semua modul; **DSS hanya lihat** |
 | Manager | manager@neoapparel.test | Persetujuan, MIS, basis aturan pakar |
 | Staf operasional | staff@neoapparel.test | Pesanan, persediaan, tugas, Pusat Pakar |
 | Seller | seller@neoapparel.test | Produk, variasi, atribut gaya |
@@ -220,3 +220,16 @@ sql/  assets/neo.css  uploads/
 ## Catatan produksi
 
 Ganti semua kata sandi demo, hapus token API demo, set `show_demo_accounts` ke `false`, aktifkan HTTPS, dan arahkan web root hanya ke folder aplikasi. Pembayaran masih **simulasi** (tidak ada gateway nyata).
+
+
+## DSS pemilihan supplier — v2.8
+**Kepemilikan: Manager** (pengambil keputusan pengadaan). Pembagian peran:
+
+| Peran | Hak di modul DSS |
+|---|---|
+| Manager | Penuh: evaluasi, **menyetujui keputusan**, **menerbitkan/membatalkan PO**, data supplier & penawaran, penerimaan barang |
+| Staf | Menyiapkan: membuat/menghitung/membatalkan evaluasi, data supplier & penawaran, mencatat penerimaan. Tidak boleh menyetujui atau menerbitkan PO |
+| Administrator | Hanya lihat (pengawasan; audit tetap di OAS → Audit) |
+
+Alur: stok menipis (panel di dashboard DSS) → evaluasi → Staf/Manager menghitung SAW (Manager dinotifikasi) → **analisis sensitivitas** (bobot ±10 poin) → Manager menyetujui → **Buat PO dari supplier terpilih** (supplier terkunci pada pemenang) → terbitkan → Staf mencatat penerimaan (kumulatif; jumlah lolos kualitas menambah **stok** + mutasi persediaan) → **berita acara** cetak (`dss_report.php?id=`).
+PO multi-item; transisi status: draf → dipesan → (otomatis) diterima sebagian/penuh; draf/dipesan → dibatalkan. Upgrade database: impor `sql/11_migration_dss_v28.sql` (aman dijalankan ulang).

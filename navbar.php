@@ -78,9 +78,9 @@
             if ($admin) { $eisM[] = ['Pipeline data', 'eis_admin.php', 'database', 'ETL, kualitas data', ['eis_admin.php']]; }
             $G['eis'] = ['Eksekutif', 'chart', $eisM];
         }
-        if ($admin) {
+        if ($admin || has_any(['manager', 'staff'])) {
             $G['dss'] = ['Pengadaan', 'truck', [['Pemilihan supplier', 'dss_dashboard.php', 'shield', 'Evaluasi SAW', ['dss_dashboard.php', 'dss_evaluation.php']], ['Data supplier', 'dss_suppliers.php', 'users', 'Profil supplier', ['dss_suppliers.php']],
-                ['Penawaran', 'dss_offers.php', 'tag', 'Harga & lead time', ['dss_offers.php']], ['Riwayat PO', 'dss_purchase_orders.php', 'truck', 'Pembelian ke supplier', ['dss_purchase_orders.php']]]];
+                ['Penawaran', 'dss_offers.php', 'tag', 'Harga & lead time', ['dss_offers.php']], ['Riwayat PO', 'dss_purchase_orders.php', 'truck', 'Pembelian ke supplier', ['dss_purchase_orders.php', 'dss_po_view.php', 'dss_report.php']]]];
         }
     }
     $kms = [['Ringkasan', 'kms_dashboard.php', 'book', 'Kondisi pengetahuan', ['kms_dashboard.php']], ['Pustaka pengetahuan', 'knowledge.php', 'search', 'SOP, panduan, FAQ', ['knowledge.php', 'knowledge_view.php']],

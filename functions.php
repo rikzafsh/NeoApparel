@@ -83,7 +83,7 @@ function render_error_page(int $code, string $title, string $text): never
 const NOTIFY_PREF_TYPES = [
     'order' => 'Pesanan', 'payment' => 'Pembayaran', 'task' => 'Tugas', 'approval' => 'Persetujuan dokumen', 'message' => 'Pesan internal',
     'announcement' => 'Pengumuman', 'event' => 'Kalender & acara', 'leave' => 'Cuti', 'report' => 'Laporan bulanan',
-    'knowledge_request' => 'Permintaan pengetahuan', 'review_photo' => 'Moderasi foto ulasan',
+    'knowledge_request' => 'Permintaan pengetahuan', 'review_photo' => 'Moderasi foto ulasan', 'procurement' => 'Pengadaan & pemilihan supplier',
 ];
 /** Preferensi notifikasi pengguna: [type => ['in_app'=>bool,'email'=>bool]]. Default: dalam aplikasi aktif, email mati. */
 function notify_prefs(PDO $pdo, int $uid, bool $refresh = false): array

@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/dss_functions.php';
-$admin = dss_require_admin();
+$me = dss_require_access();
 $pageTitle = 'Detail Evaluasi DSS';
 $evaluationId = (int)($_GET['id'] ?? 0);
 $error = '';
@@ -25,10 +25,11 @@ if (!$schemaMissing && $evaluationId > 0) {
 if (!$schemaMissing && $evaluation && $_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         check_csrf();
+        $action = (string)($_POST['action'] ?? '');
+        dss_guard($action === 'approve' ? 'approve' : 'prepare');
         if (!dss_can_edit($evaluation) && !in_array($_POST['action'] ?? '', ['approve'], true)) {
             throw new RuntimeException('Evaluasi yang sudah disetujui atau dibatalkan tidak dapat diubah.');
         }
-        $action = (string)($_POST['action'] ?? '');
 
         if ($action === 'update_weights') {
             $weights = $_POST['weight_percent'] ?? [];
@@ -53,7 +54,7 @@ if (!$schemaMissing && $evaluation && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 dss_touch_draft($pdo, $evaluationId);
                 $pdo->commit();
             } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
-            dss_audit($pdo, (int)$admin['id'], 'update_weights', 'dss_evaluation_criteria', $evaluationId, null, ['weights'=>$save]);
+            dss_audit($pdo, (int)$me['id'], 'update_weights', 'dss_evaluation_criteria', $evaluationId, null, ['weights'=>$save]);
             go('dss_evaluation.php?id=' . $evaluationId . '&weights_saved=1');
         }
 
@@ -80,11 +81,11 @@ if (!$schemaMissing && $evaluation && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 $insert = $pdo->prepare("INSERT INTO dss_evaluation_candidates (evaluation_id, supplier_id, supplier_product_id, candidate_status, notes) VALUES (?, ?, ?, 'included', ?)");
                 $insert->execute([$evaluationId, $supplierId, $offerId ?: null, $notes ?: null]);
                 $candidateId = (int)$pdo->lastInsertId();
-                dss_seed_offer_scores($pdo, $candidateId, $supplierId, $offer ?: null, (int)$admin['id']);
+                dss_seed_offer_scores($pdo, $candidateId, $supplierId, $offer ?: null, (int)$me['id']);
                 dss_touch_draft($pdo, $evaluationId);
                 $pdo->commit();
             } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
-            dss_audit($pdo, (int)$admin['id'], 'add_candidate', 'dss_evaluation_candidates', $candidateId, null, ['evaluation_id'=>$evaluationId,'supplier_id'=>$supplierId,'supplier_product_id'=>$offerId ?: null]);
+            dss_audit($pdo, (int)$me['id'], 'add_candidate', 'dss_evaluation_candidates', $candidateId, null, ['evaluation_id'=>$evaluationId,'supplier_id'=>$supplierId,'supplier_product_id'=>$offerId ?: null]);
             go('dss_evaluation.php?id=' . $evaluationId . '&candidate_added=1');
         }
 
@@ -116,14 +117,14 @@ if (!$schemaMissing && $evaluation && $_SERVER['REQUEST_METHOD'] === 'POST') {
                         $existing = $currentScores[$candidateId][$criterionId] ?? null;
                         $source = 'manual';
                         if ($existing && abs((float)$existing['raw_value'] - (float)$value) < 0.00005) $source = $existing['input_source'];
-                        $scoreUpsert->execute([$candidateId, $criterionId, $value, $source, (int)$admin['id']]);
+                        $scoreUpsert->execute([$candidateId, $criterionId, $value, $source, (int)$me['id']]);
                         $changed++;
                     }
                 }
                 dss_touch_draft($pdo, $evaluationId);
                 $pdo->commit();
             } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
-            dss_audit($pdo, (int)$admin['id'], 'save_scores', 'dss_evaluation_scores', $evaluationId, null, ['saved_fields'=>$changed]);
+            dss_audit($pdo, (int)$me['id'], 'save_scores', 'dss_evaluation_scores', $evaluationId, null, ['saved_fields'=>$changed]);
             go('dss_evaluation.php?id=' . $evaluationId . '&scores_saved=1');
         }
 
@@ -141,11 +142,11 @@ if (!$schemaMissing && $evaluation && $_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $pdo->beginTransaction();
             try {
-                dss_seed_offer_scores($pdo, (int)$candidate['id'], (int)$candidate['supplier_id'], $offer, (int)$admin['id']);
+                dss_seed_offer_scores($pdo, (int)$candidate['id'], (int)$candidate['supplier_id'], $offer, (int)$me['id']);
                 dss_touch_draft($pdo, $evaluationId);
                 $pdo->commit();
             } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
-            dss_audit($pdo, (int)$admin['id'], 'refresh_sources', 'dss_evaluation_scores', $candidateId, null, ['evaluation_id'=>$evaluationId]);
+            dss_audit($pdo, (int)$me['id'], 'refresh_sources', 'dss_evaluation_scores', $candidateId, null, ['evaluation_id'=>$evaluationId]);
             go('dss_evaluation.php?id=' . $evaluationId . '&sources_refreshed=1');
         }
 
@@ -160,15 +161,27 @@ if (!$schemaMissing && $evaluation && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 dss_touch_draft($pdo, $evaluationId);
                 $pdo->commit();
             } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
-            dss_audit($pdo, (int)$admin['id'], 'toggle_candidate', 'dss_evaluation_candidates', $candidateId, ['candidate_status'=>$candidate['candidate_status']], ['candidate_status'=>$newStatus]);
+            dss_audit($pdo, (int)$me['id'], 'toggle_candidate', 'dss_evaluation_candidates', $candidateId, ['candidate_status'=>$candidate['candidate_status']], ['candidate_status'=>$newStatus]);
             go('dss_evaluation.php?id=' . $evaluationId . '&candidate_status=1');
         }
 
         if ($action === 'calculate') {
             if (!dss_can_edit($evaluation)) throw new RuntimeException('Evaluasi tidak dapat dihitung ulang karena sudah disetujui atau dibatalkan.');
             $calculated = dss_calculate_saw($pdo, $evaluationId);
-            dss_audit($pdo, (int)$admin['id'], 'calculate_saw', 'dss_evaluation_results', $evaluationId, null, ['method'=>'SAW','candidate_count'=>count($calculated),'winner'=>$calculated[0]['candidate']['supplier_name'] ?? null]);
+            dss_audit($pdo, (int)$me['id'], 'calculate_saw', 'dss_evaluation_results', $evaluationId, null, ['method'=>'SAW','candidate_count'=>count($calculated),'winner'=>$calculated[0]['candidate']['supplier_name'] ?? null]);
+            if (!has_any(['manager'])) {
+                dss_notify_managers($pdo, 'Evaluasi supplier menunggu persetujuan', ($me['name'] ?? 'Staf') . ' telah menghitung evaluasi "' . $evaluation['title'] . '" (' . ($calculated[0]['candidate']['supplier_name'] ?? '-') . ' peringkat 1). Mohon tinjau dan putuskan.', 'dss_evaluation', $evaluationId);
+            }
             go('dss_evaluation.php?id=' . $evaluationId . '&calculated=1');
+        }
+
+        if ($action === 'cancel') {
+            if (!dss_can_edit($evaluation)) throw new RuntimeException('Hanya evaluasi berstatus draf atau sudah dihitung yang dapat dibatalkan.');
+            $reason = trim((string)($_POST['cancel_reason'] ?? ''));
+            if ($reason === '' || mb_strlen($reason) > 500) throw new RuntimeException('Alasan pembatalan wajib diisi (maksimal 500 karakter).');
+            $pdo->prepare("UPDATE dss_evaluations SET status='cancelled', cancelled_by=?, cancelled_at=NOW(), cancel_reason=? WHERE id=? AND status IN ('draft','evaluated')")->execute([(int)$me['id'], $reason, $evaluationId]);
+            dss_audit($pdo, (int)$me['id'], 'cancel', 'dss_evaluations', $evaluationId, ['status'=>$evaluation['status']], ['status'=>'cancelled','reason'=>$reason]);
+            go('dss_evaluation.php?id=' . $evaluationId . '&cancelled=1');
         }
 
         if ($action === 'approve') {
@@ -179,9 +192,13 @@ if (!$schemaMissing && $evaluation && $_SERVER['REQUEST_METHOD'] === 'POST') {
             $winner->execute([$evaluationId]);
             $winnerName = $winner->fetchColumn();
             if (!$winnerName) throw new RuntimeException('Hasil rekomendasi belum tersedia. Hitung ulang evaluasi.');
-            $pdo->prepare("UPDATE dss_evaluations SET status='approved', decision_notes=?, approved_by=?, approved_at=NOW() WHERE id=? AND status='evaluated'")->execute([$notes ?: null,(int)$admin['id'],$evaluationId]);
-            dss_audit($pdo, (int)$admin['id'], 'approve', 'dss_evaluations', $evaluationId, ['status'=>'evaluated'], ['status'=>'approved','recommended_supplier'=>$winnerName,'decision_notes'=>$notes]);
-            if (!empty($evaluation['target_variation_id'])) { require_once __DIR__ . '/es_engine.php'; es_fire_event($pdo, 'dss.approved', ['variation' => [(int)$evaluation['target_variation_id']]], (int)$admin['id']); }
+            $pdo->prepare("UPDATE dss_evaluations SET status='approved', decision_notes=?, approved_by=?, approved_at=NOW() WHERE id=? AND status='evaluated'")->execute([$notes ?: null,(int)$me['id'],$evaluationId]);
+            $self = (int)($evaluation['created_by'] ?? 0) === (int)$me['id'];
+            dss_audit($pdo, (int)$me['id'], 'approve', 'dss_evaluations', $evaluationId, ['status'=>'evaluated'], ['status'=>'approved','recommended_supplier'=>$winnerName,'decision_notes'=>$notes,'self_approved'=>$self]);
+            if (!$self && !empty($evaluation['created_by'])) {
+                notify($pdo, (int)$evaluation['created_by'], 'procurement', 'Evaluasi supplier disetujui', 'Evaluasi "' . $evaluation['title'] . '" disetujui: ' . $winnerName . '. PO dapat diterbitkan oleh Manager.', 'dss_evaluation', $evaluationId);
+            }
+            if (!empty($evaluation['target_variation_id'])) { require_once __DIR__ . '/es_engine.php'; es_fire_event($pdo, 'dss.approved', ['variation' => [(int)$evaluation['target_variation_id']]], (int)$me['id']); }
             go('dss_evaluation.php?id=' . $evaluationId . '&approved=1');
         }
         throw new RuntimeException('Aksi tidak dikenal.');
@@ -232,6 +249,7 @@ if (isset($_GET['scores_saved'])) $success = 'Nilai kriteria berhasil disimpan. 
 if (isset($_GET['candidate_status'])) $success = 'Status alternatif diperbarui. Hitung ulang untuk memperbarui peringkat.';
 if (isset($_GET['sources_refreshed'])) $success = 'Nilai dari penawaran dan riwayat pengadaan diperbarui. Nilai yang sudah diubah manual tetap dipertahankan.';
 if (isset($_GET['calculated'])) $success = 'Perhitungan SAW selesai. Periksa hasil dan rincian normalisasi di bawah.';
+if (isset($_GET['cancelled'])) $success = 'Evaluasi dibatalkan dan dikunci.';
 if (isset($_GET['approved'])) $success = 'Rekomendasi berhasil disetujui dan keputusan dicatat.';
 
 include __DIR__ . '/layout_top.php';
@@ -241,12 +259,13 @@ include __DIR__ . '/layout_top.php';
 <?php elseif (!$evaluation): ?><div class="alert error"><?= e($error ?: 'Evaluasi tidak ditemukan.') ?></div>
 <?php else: ?>
 <?php if ($error): ?><div class="alert error"><?= e($error) ?></div><?php endif; ?><?php if ($success): ?><div class="alert success"><?= e($success) ?></div><?php endif; ?>
-<?php $canEdit = dss_can_edit($evaluation); $weightTotal = array_sum(array_map(static fn(array $c): float => (float)$c['weight_percent'], $criteria)); $targetLabel = $evaluation['product_name'] ? $evaluation['product_name'].' · '.$evaluation['sku'].(trim((string)$evaluation['color'].' '.(string)$evaluation['size'])!==''?' · '.trim((string)$evaluation['color'].' '.(string)$evaluation['size']):'') : 'Supplier umum'; ?>
+<?php $canEdit = dss_can_edit($evaluation) && dss_can('prepare'); $isLocked = !dss_can_edit($evaluation); $sens = ($results ? dss_sensitivity($pdo, $evaluationId) : null); $weightTotal = array_sum(array_map(static fn(array $c): float => (float)$c['weight_percent'], $criteria)); $targetLabel = $evaluation['product_name'] ? $evaluation['product_name'].' · '.$evaluation['sku'].(trim((string)$evaluation['color'].' '.(string)$evaluation['size'])!==''?' · '.trim((string)$evaluation['color'].' '.(string)$evaluation['size']):'') : 'Supplier umum'; ?>
 <section class="dss-eval-summary">
     <article class="dss-eval-summary-main"><span class="dss-eval-icon">◎</span><div><small>PRODUK / SKU TARGET</small><h2><?= e($targetLabel) ?></h2><p><?= $evaluation['created_by'] ? 'Dibuat oleh ' . e($evaluation['creator_name'] ?? 'Administrator') : 'Tidak ada pembuat tercatat' ?><?= $evaluation['approved_at'] ? ' · Disetujui ' . e(date('d M Y H:i', strtotime($evaluation['approved_at']))) . ' oleh ' . e($evaluation['approver_name'] ?? 'Administrator') : '' ?></p></div></article>
     <article class="dss-eval-status-card"><span>Status evaluasi</span><strong><span class="dss-status <?= e(dss_status_class($evaluation['status'])) ?>"><?= e(dss_status_label($evaluation['status'])) ?></span></strong><small><?= count(array_filter($candidates,static fn(array $c):bool=>$c['candidate_status']==='included')) ?> alternatif diikutkan dari <?= count($candidates) ?> supplier</small></article>
 </section>
-<?php if (!$canEdit): ?><div class="dss-locked-note"><strong>Evaluasi terkunci.</strong> Status <?= e(dss_status_label($evaluation['status'])) ?> membuat bobot, alternatif, dan nilai tidak dapat diubah lagi. Untuk koreksi, buat evaluasi baru agar jejak keputusan tetap utuh.</div><?php endif; ?>
+<?php if (!$canEdit && !$isLocked): ?><div class="dss-locked-note"><strong>Mode hanya-lihat.</strong> Peran <?= e(dss_role_label()) ?> tidak dapat mengubah evaluasi ini. Penyusunan dilakukan oleh Manager atau Staf; persetujuan oleh Manager.</div><?php endif; ?>
+<?php if ($isLocked): ?><div class="dss-locked-note"><strong>Evaluasi terkunci.</strong> Status <?= e(dss_status_label($evaluation['status'])) ?> membuat bobot, alternatif, dan nilai tidak dapat diubah lagi. Untuk koreksi, buat evaluasi baru agar jejak keputusan tetap utuh.</div><?php endif; ?>
 
 <section class="dss-evaluation-grid">
     <article class="panel-card"><div class="panel-heading"><div><h2>1. Atur bobot kriteria</h2><p>Bobot salinan khusus evaluasi ini. Total wajib tepat 100% sebelum perhitungan.</p></div><span class="dss-step-badge">01</span></div>
@@ -298,9 +317,19 @@ include __DIR__ . '/layout_top.php';
     <div class="table-wrap"><table class="data-table dss-table"><thead><tr><th>Peringkat</th><th>Supplier</th><th>Skor total</th><th>Skor poin</th><th>Status</th><th>Rincian perhitungan</th></tr></thead><tbody><?php foreach($results as $result): ?><tr><td><span class="dss-ranking-number <?= (int)$result['rank_position']===1?'first':'' ?>">#<?= (int)$result['rank_position'] ?></span></td><td><strong><?= e($result['supplier_name']) ?></strong><span class="table-secondary"><?= e($result['supplier_code']) ?></span></td><td><strong><?= dss_number($result['total_score'],6) ?></strong></td><td><?= dss_number((float)$result['total_score']*100,2) ?></td><td><?php if($result['is_recommended']): ?><span class="dss-status success">Rekomendasi</span><?php else: ?><span class="dss-status neutral">Alternatif</span><?php endif; ?></td><td><details class="dss-details"><summary>Lihat rincian</summary><div class="table-wrap"><table class="data-table dss-detail-table"><thead><tr><th>Kriteria</th><th>Nilai asli</th><th>Normalisasi</th><th>Bobot</th><th>Kontribusi</th></tr></thead><tbody><?php foreach($result['details_array'] as $detail): ?><tr><td><?= e($detail['criterion_name']??'') ?><span class="table-secondary"><?= ($detail['type']??'')==='cost'?'Cost':'Benefit' ?></span></td><td><?= dss_number($detail['raw_value']??0,4) ?></td><td><?= dss_number($detail['normalized_value']??0,6) ?></td><td><?= dss_number($detail['weight_percent']??0,2) ?>%</td><td><?= dss_number($detail['weighted_score']??0,6) ?></td></tr><?php endforeach; ?></tbody></table></div></details></td></tr><?php endforeach; ?></tbody></table></div>
     <div class="dss-calculation-note"><strong>Catatan interpretasi.</strong> SAW merangking alternatif relatif terhadap supplier yang diikutkan di evaluasi ini. Mengubah kumpulan alternatif atau bobot dapat mengubah skor. Nilai kualitas dan layanan yang dimasukkan manual sebaiknya diberi dasar penilaian konsisten.</div>
 </section>
-<?php if($evaluation['status']==='evaluated'): ?>
-<section class="panel-card dss-approve-panel"><div><div class="eyebrow">TINJAUAN ADMINISTRATOR</div><h2>Setujui keputusan</h2><p>Pastikan nilai sumber, bobot dan penjelasan peringkat sudah ditinjau. Persetujuan akan mengunci evaluasi agar riwayat keputusan tidak berubah.</p></div><form method="post" class="dss-approve-form" onsubmit="return confirm('Setujui rekomendasi dan kunci evaluasi ini? Setelah disetujui, data tidak dapat diedit.');"><input type="hidden" name="csrf_token" value="<?= e(csrf()) ?>"><input type="hidden" name="action" value="approve"><label for="decision_notes">Catatan keputusan (opsional)</label><textarea name="decision_notes" id="decision_notes" rows="3" maxlength="6000" placeholder="Alasan persetujuan, syarat, atau catatan tindak lanjut..."><?= e($evaluation['decision_notes'] ?? '') ?></textarea><button type="submit" class="btn success">Setujui rekomendasi</button></form></section>
-<?php elseif($evaluation['status']==='approved'): ?><section class="panel-card dss-approved-note"><div class="dss-approved-icon">✓</div><div><h2>Keputusan disetujui</h2><p><?= nl2br(e($evaluation['decision_notes'] ?: 'Tidak ada catatan keputusan.')) ?></p><small>Disetujui pada <?= e(date('d M Y H:i', strtotime($evaluation['approved_at']))) ?> oleh <?= e($evaluation['approver_name'] ?? 'Administrator') ?>.</small></div></section><?php endif; ?>
+<?php if($sens && $sens['rows']): ?>
+<section class="panel-card"><div class="panel-heading"><div><div class="eyebrow">ANALISIS SENSITIVITAS</div><h2>Seberapa stabil rekomendasi ini?</h2><p>Setiap bobot digeser ±10 poin persentase (bobot lain disesuaikan proporsional). Selisih skor rekomendasi vs peringkat 2: <strong><?= dss_number($sens['margin'] * 100) ?> poin</strong>.</p></div><span class="dss-status <?= $sens['changes'] === 0 ? 'success' : 'warning' ?>"><?= $sens['changes'] === 0 ? 'Stabil' : $sens['changes'] . ' skenario mengubah pemenang' ?></span></div>
+<div class="table-wrap"><table class="data-table dss-table"><thead><tr><th>Kriteria</th><th>Perubahan bobot</th><th>Bobot baru</th><th>Pemenang</th><th></th></tr></thead><tbody><?php foreach($sens['rows'] as $row): ?><tr><td><?= e($row['criterion']) ?></td><td><?= $row['delta'] > 0 ? '+' : '−' ?>10 poin</td><td><?= dss_number($row['new_weight']) ?>%</td><td><?= e($row['winner']) ?></td><td><?= $row['changed'] ? '<span class="dss-status warning">Berubah</span>' : '<span class="dss-status success">Tetap</span>' ?></td></tr><?php endforeach; ?></tbody></table></div>
+<p class="muted" style="margin:10px 0 0;font-size:13px">Jika pemenang sering berubah, selisih antar supplier tipis: pertimbangkan data tambahan, negosiasi, atau tinjau ulang bobot sebelum menyetujui.</p></section>
+<?php endif; ?>
+<?php if($canEdit): ?>
+<section class="panel-card"><div class="panel-heading"><div><h2>Batalkan evaluasi</h2><p>Gunakan bila evaluasi tidak jadi dipakai. Evaluasi dikunci dan tetap tercatat.</p></div></div><form method="post" class="dss-approve-form" onsubmit="return confirm('Batalkan evaluasi ini? Tindakan tidak dapat dibatalkan.');"><input type="hidden" name="csrf_token" value="<?= e(csrf()) ?>"><input type="hidden" name="action" value="cancel"><label for="cancel_reason">Alasan pembatalan</label><input name="cancel_reason" id="cancel_reason" maxlength="500" required><button type="submit" class="btn ghost" style="margin-top:8px">Batalkan evaluasi</button></form></section>
+<?php endif; ?>
+<?php if($evaluation['status']==='evaluated' && dss_can('approve')): ?>
+<section class="panel-card dss-approve-panel"><div><div class="eyebrow">TINJAUAN MANAJER</div><h2>Setujui keputusan</h2><p>Pastikan nilai sumber, bobot dan penjelasan peringkat sudah ditinjau. Persetujuan akan mengunci evaluasi agar riwayat keputusan tidak berubah.</p></div><form method="post" class="dss-approve-form" onsubmit="return confirm('Setujui rekomendasi dan kunci evaluasi ini? Setelah disetujui, data tidak dapat diedit.');"><input type="hidden" name="csrf_token" value="<?= e(csrf()) ?>"><input type="hidden" name="action" value="approve"><label for="decision_notes">Catatan keputusan (opsional)</label><textarea name="decision_notes" id="decision_notes" rows="3" maxlength="6000" placeholder="Alasan persetujuan, syarat, atau catatan tindak lanjut..."><?= e($evaluation['decision_notes'] ?? '') ?></textarea><button type="submit" class="btn success">Setujui rekomendasi</button></form></section>
+<?php elseif($evaluation['status']==='evaluated'): ?><section class="panel-card"><div class="dss-locked-note"><strong>Menunggu persetujuan Manager.</strong> Rekomendasi sudah dihitung dan Manager telah diberi tahu.</div></section>
+<?php elseif($evaluation['status']==='cancelled'): ?><section class="panel-card dss-approved-note"><div class="dss-approved-icon">×</div><div><h2>Evaluasi dibatalkan</h2><p><?= e($evaluation['cancel_reason'] ?? '-') ?></p><small>Dibatalkan <?= !empty($evaluation['cancelled_at']) ? e(date('d M Y H:i', strtotime($evaluation['cancelled_at']))) : '' ?>.</small></div></section>
+<?php elseif($evaluation['status']==='approved'): ?><section class="panel-card dss-approved-note"><div class="dss-approved-icon">✓</div><div><h2>Keputusan disetujui</h2><p><?= nl2br(e($evaluation['decision_notes'] ?: 'Tidak ada catatan keputusan.')) ?></p><small>Disetujui pada <?= e(date('d M Y H:i', strtotime($evaluation['approved_at']))) ?> oleh <?= e($evaluation['approver_name'] ?? 'Manager') ?>.</small><div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><?php if(dss_can('po')): ?><a class="btn primary" href="dss_purchase_orders.php?new=1&evaluation=<?= (int)$evaluationId ?>">Buat PO dari supplier terpilih</a><?php endif; ?><a class="btn ghost" href="dss_report.php?id=<?= (int)$evaluationId ?>" target="_blank" rel="noopener">Cetak berita acara</a></div></div></section><?php endif; ?>
 <?php endif; ?>
 <?php endif; ?>
 <script>

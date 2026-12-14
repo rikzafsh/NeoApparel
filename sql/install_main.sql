@@ -1052,6 +1052,20 @@ CREATE TABLE IF NOT EXISTS leave_requests (
   CONSTRAINT fk_leave_decider FOREIGN KEY (decided_by) REFERENCES users(id) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+-- ----------------------------------------------------------------------------
+-- Neo Apparel v2.8 — DSS pemilihan supplier: tautan evaluasi→PO, jejak pembatalan/penerbitan PO.
+-- Aman dijalankan ulang. Jalankan pada db_neo_apparel.
+ALTER TABLE supplier_purchase_orders
+  ADD COLUMN IF NOT EXISTS evaluation_id BIGINT(20) NULL AFTER supplier_id,
+  ADD COLUMN IF NOT EXISTS ordered_by INT(10) UNSIGNED NULL AFTER created_by,
+  ADD COLUMN IF NOT EXISTS ordered_at DATETIME NULL AFTER ordered_by,
+  ADD INDEX IF NOT EXISTS idx_supplier_po_evaluation (evaluation_id);
+
+ALTER TABLE dss_evaluations
+  ADD COLUMN IF NOT EXISTS cancelled_by INT(10) UNSIGNED NULL AFTER approved_at,
+  ADD COLUMN IF NOT EXISTS cancelled_at DATETIME NULL AFTER cancelled_by,
+  ADD COLUMN IF NOT EXISTS cancel_reason VARCHAR(500) NULL AFTER cancelled_at;
+
 -- ============================================================================
 -- MEDIA PRODUK & ULASAN (foto)
 -- file_key = jalur relatif di folder uploads/ tanpa varian/ekstensi, mis. products/12/a1b2c3d4e5f60718
@@ -4651,7 +4665,7 @@ INSERT INTO `dss_criteria` (`id`,`criterion_code`,`criterion_name`,`criterion_ty
 (6,'PAYMENT_TERMS','Fleksibilitas termin pembayaran','benefit','days',5,'Jumlah hari tempo pembayaran; nilai lebih besar dapat dinilai lebih baik sesuai kebijakan toko.',1),
 (7,'SERVICE','Pelayanan dan komunikasi','benefit','rating',5,'Penilaian admin pada skala yang ditetapkan, misalnya 1 sampai 5.',1);
 INSERT INTO `dss_evaluations` (`id`,`evaluation_code`,`title`,`target_variation_id`,`method`,`evaluation_date`,`status`,`decision_notes`,`created_by`,`approved_by`,`approved_at`,`created_at`) VALUES
-(1,'DSS-SEED-0001','Pemilihan supplier Kaos Oversize Hitam (M)',2,'SAW',DATE_SUB(CURDATE(), INTERVAL 12 DAY),'approved','Pilih supplier peringkat 1; lakukan PO bertahap sesuai kebutuhan.',1,1,DATE_SUB(NOW(), INTERVAL 15840 MINUTE),DATE_SUB(NOW(), INTERVAL 17280 MINUTE)),
+(1,'DSS-SEED-0001','Pemilihan supplier Kaos Oversize Hitam (M)',2,'SAW',DATE_SUB(CURDATE(), INTERVAL 12 DAY),'approved','Pilih supplier peringkat 1; lakukan PO bertahap sesuai kebutuhan.',3,2,DATE_SUB(NOW(), INTERVAL 15840 MINUTE),DATE_SUB(NOW(), INTERVAL 17280 MINUTE)),
 (2,'DSS-SEED-0002','Evaluasi supplier Celana Chino Khaki 32',52,'SAW',DATE_SUB(CURDATE(), INTERVAL 10 DAY),'draft',NULL,1,NULL,NULL,DATE_SUB(NOW(), INTERVAL 14400 MINUTE));
 INSERT INTO `dss_evaluation_criteria` (`evaluation_id`,`criterion_id`,`weight_percent`) VALUES
 (1,1,30),

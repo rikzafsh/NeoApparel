@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/dss_functions.php';
-$admin = dss_require_admin();
+$me = dss_require_access();
 $pageTitle = 'Data Supplier';
 $error = '';
 $success = '';
@@ -17,6 +17,7 @@ if (!$schemaMissing && isset($_GET['edit'])) {
 if (!$schemaMissing && $_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         check_csrf();
+        dss_guard('master');
         $action = (string)($_POST['action'] ?? '');
         if ($action === 'save_supplier') {
             $id = (int)($_POST['id'] ?? 0);
@@ -42,12 +43,12 @@ if (!$schemaMissing && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!$old) throw new RuntimeException('Supplier yang akan diperbarui tidak ditemukan.');
                 $stmt = $pdo->prepare('UPDATE suppliers SET supplier_code=?, name=?, contact_person=?, email=?, phone=?, address=?, city=?, province=?, payment_terms_days=?, notes=?, status=? WHERE id=?');
                 $stmt->execute([$code, $name, $contact ?: null, $email ?: null, $phone ?: null, $address ?: null, $city ?: null, $province ?: null, $terms, $notes ?: null, $status, $id]);
-                dss_audit($pdo, (int)$admin['id'], 'update', 'suppliers', $id, $old, ['supplier_code'=>$code,'name'=>$name,'status'=>$status]);
+                dss_audit($pdo, (int)$me['id'], 'update', 'suppliers', $id, $old, ['supplier_code'=>$code,'name'=>$name,'status'=>$status]);
             } else {
                 $stmt = $pdo->prepare('INSERT INTO suppliers (supplier_code, name, contact_person, email, phone, address, city, province, payment_terms_days, notes, status, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)');
-                $stmt->execute([$code, $name, $contact ?: null, $email ?: null, $phone ?: null, $address ?: null, $city ?: null, $province ?: null, $terms, $notes ?: null, $status, (int)$admin['id']]);
+                $stmt->execute([$code, $name, $contact ?: null, $email ?: null, $phone ?: null, $address ?: null, $city ?: null, $province ?: null, $terms, $notes ?: null, $status, (int)$me['id']]);
                 $id = (int)$pdo->lastInsertId();
-                dss_audit($pdo, (int)$admin['id'], 'create', 'suppliers', $id, null, ['supplier_code'=>$code,'name'=>$name,'status'=>$status]);
+                dss_audit($pdo, (int)$me['id'], 'create', 'suppliers', $id, null, ['supplier_code'=>$code,'name'=>$name,'status'=>$status]);
             }
             go('dss_suppliers.php?saved=1');
         }
@@ -57,7 +58,7 @@ if (!$schemaMissing && $_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt = $pdo->prepare('SELECT * FROM suppliers WHERE id = ?'); $stmt->execute([$id]); $old = $stmt->fetch();
             if (!$old) throw new RuntimeException('Supplier tidak ditemukan.');
             $pdo->prepare('UPDATE suppliers SET status=? WHERE id=?')->execute([$status,$id]);
-            dss_audit($pdo, (int)$admin['id'], 'update_status', 'suppliers', $id, ['status'=>$old['status']], ['status'=>$status]);
+            dss_audit($pdo, (int)$me['id'], 'update_status', 'suppliers', $id, ['status'=>$old['status']], ['status'=>$status]);
             go('dss_suppliers.php?saved=1');
         }
         throw new RuntimeException('Aksi tidak dikenal.');
@@ -80,6 +81,7 @@ include __DIR__ . '/layout_top.php';
 <?php if ($schemaMissing): ?><div class="alert error">Impor <code>sql/01_schema_main.sql</code> ke <code>db_neo_apparel</code> terlebih dahulu. Tabel belum tersedia: <?= e(implode(', ', $schemaMissing)) ?>.</div><?php else: ?>
 <?php if ($error): ?><div class="alert error"><?= e($error) ?></div><?php endif; ?><?php if ($success): ?><div class="alert success"><?= e($success) ?></div><?php endif; ?>
 <section class="dss-grid-supplier">
+    <?php if (dss_can('master')): ?>
     <article class="panel-card"><div class="panel-heading"><div><h2><?= $editing ? 'Ubah data supplier' : 'Tambah supplier' ?></h2><p>Isi data yang diketahui. Kolom kontak tambahan bersifat opsional.</p></div><span class="dss-step-badge">01</span></div>
         <form method="post" class="dss-form-grid">
             <input type="hidden" name="csrf_token" value="<?= e(csrf()) ?>"><input type="hidden" name="action" value="save_supplier"><input type="hidden" name="id" value="<?= (int)($editing['id'] ?? 0) ?>">
@@ -97,6 +99,7 @@ include __DIR__ . '/layout_top.php';
             <div class="dss-field full dss-form-actions"><button class="btn primary" type="submit"><?= $editing ? 'Simpan perubahan' : 'Tambah supplier' ?></button><?php if ($editing): ?><a class="btn ghost" href="dss_suppliers.php">Batal</a><?php endif; ?></div>
         </form>
     </article>
+    <?php endif; ?>
     <aside class="panel-card dss-tip-card"><span class="dss-tip-icon">ⓘ</span><h2>Praktik yang disarankan</h2><p>Gunakan kode unik untuk setiap supplier. Jangan hapus pemasok yang sudah ikut evaluasi atau memiliki pesanan pengadaan; ubah statusnya menjadi nonaktif atau diblokir.</p><ul><li><strong>Aktif</strong> — dapat digunakan pada evaluasi baru.</li><li><strong>Nonaktif</strong> — disimpan untuk riwayat, tidak tersedia untuk pilihan supplier baru.</li><li><strong>Diblokir</strong> — tidak direkomendasikan untuk transaksi berikutnya.</li></ul><a class="btn secondary" href="dss_offers.php">Lihat penawaran supplier →</a></aside>
 </section>
 <section class="panel-card dss-table-panel"><div class="panel-heading"><div><h2>Daftar supplier</h2><p>Gunakan pencarian untuk mempersempit daftar, tanpa menghapus riwayat lama.</p></div><span class="dss-table-count"><?= count($suppliers) ?> supplier</span></div>

@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/dss_functions.php';
-$admin = dss_require_admin();
+$me = dss_require_access();
 $pageTitle = 'DSS Pemilihan Supplier';
 $error = '';
 $success = '';
@@ -10,6 +10,7 @@ $schemaMissing = dss_missing_tables();
 if (!$schemaMissing && $_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         check_csrf();
+        dss_guard('prepare');
         if (($_POST['action'] ?? '') !== 'create_evaluation') {
             throw new RuntimeException('Aksi tidak dikenal.');
         }
@@ -49,7 +50,7 @@ if (!$schemaMissing && $_SERVER['REQUEST_METHOD'] === 'POST') {
         try {
             $code = 'DSS-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(2)));
             $insert = $pdo->prepare('INSERT INTO dss_evaluations (evaluation_code, title, target_variation_id, method, evaluation_date, created_by) VALUES (?, ?, ?, ?, ?, ?)');
-            $insert->execute([$code, $title, $targetVariationId ?: null, $method, $date, (int)$admin['id']]);
+            $insert->execute([$code, $title, $targetVariationId ?: null, $method, $date, (int)$me['id']]);
             $evaluationId = (int)$pdo->lastInsertId();
             $insertWeight = $pdo->prepare('INSERT INTO dss_evaluation_criteria (evaluation_id, criterion_id, weight_percent) VALUES (?, ?, ?)');
             foreach ($criteria as $criterion) {
@@ -60,7 +61,7 @@ if (!$schemaMissing && $_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($pdo->inTransaction()) $pdo->rollBack();
             throw $e;
         }
-        dss_audit($pdo, (int)$admin['id'], 'create', 'dss_evaluations', $evaluationId, null, ['evaluation_code' => $code, 'title' => $title, 'method' => $method]);
+        dss_audit($pdo, (int)$me['id'], 'create', 'dss_evaluations', $evaluationId, null, ['evaluation_code' => $code, 'title' => $title, 'method' => $method]);
         go('dss_evaluation.php?id=' . $evaluationId . '&created=1');
     } catch (Throwable $e) {
         $error = $e->getMessage();
@@ -70,6 +71,7 @@ if (!$schemaMissing && $_SERVER['REQUEST_METHOD'] === 'POST') {
 $stats = ['suppliers' => 0, 'offers' => 0, 'evaluations' => 0, 'approved' => 0];
 $evaluations = [];
 $variations = [];
+$lowStock = [];
 if (!$schemaMissing) {
     $stats['suppliers'] = (int)$pdo->query("SELECT COUNT(*) FROM suppliers WHERE status = 'active'")->fetchColumn();
     $stats['offers'] = (int)$pdo->query('SELECT COUNT(*) FROM supplier_products WHERE is_active = 1 AND (quote_valid_until IS NULL OR quote_valid_until >= CURDATE())')->fetchColumn();
@@ -85,26 +87,37 @@ if (!$schemaMissing) {
         LEFT JOIN users u ON u.id = e.created_by
         ORDER BY e.evaluation_date DESC, e.id DESC LIMIT 30")->fetchAll();
     $variations = dss_variations($pdo);
+    $lowThreshold = defined('OAS_STOCK_LOW') ? (int)OAS_STOCK_LOW : 5;
+    $lowStmt = $pdo->prepare("SELECT v.id, v.sku, v.color, v.size, v.stock, p.name AS product_name,
+        (SELECT COUNT(*) FROM supplier_products sp JOIN suppliers s ON s.id=sp.supplier_id WHERE sp.variation_id=v.id AND sp.is_active=1 AND s.status='active') AS offer_count
+        FROM product_variations v JOIN products p ON p.id=v.product_id
+        WHERE v.is_active=1 AND v.stock <= ? AND NOT EXISTS (SELECT 1 FROM dss_evaluations e WHERE e.target_variation_id=v.id AND e.status IN ('draft','evaluated'))
+        ORDER BY v.stock, p.name LIMIT 8");
+    $lowStmt->execute([$lowThreshold]);
+    $lowStock = $lowStmt->fetchAll();
 }
 include __DIR__ . '/layout_top.php';
 ?>
 <section class="page-header">
-    <div><div class="eyebrow">PENGADAAN · DSS</div><h1>Pemilihan supplier</h1><p class="muted">Bandingkan alternatif supplier secara terukur, telusuri nilai setiap kriteria, dan simpan keputusan administrator.</p></div>
-    <div class="page-actions"><a class="btn ghost" href="dss_suppliers.php">Kelola supplier</a><a class="btn secondary" href="dss_purchase_orders.php">Riwayat pengadaan</a><a class="btn primary" href="dss_offers.php">Kelola penawaran</a></div>
+    <div><div class="eyebrow">PENGADAAN · DSS</div><h1>Pemilihan supplier</h1><p class="muted">Bandingkan alternatif supplier secara terukur, telusuri nilai setiap kriteria, dan simpan keputusan pengadaan. Dikelola Manager; Staf menyiapkan data; Administrator hanya melihat.</p></div>
+    <div class="page-actions"><a class="btn ghost" href="dss_suppliers.php">Supplier</a><a class="btn secondary" href="dss_purchase_orders.php">Riwayat pengadaan</a><a class="btn primary" href="dss_offers.php">Penawaran</a></div>
 </section>
 <?php if ($schemaMissing): ?>
     <div class="alert error"><strong>Database DSS belum siap.</strong><br>Impor file <code>sql/01_schema_main.sql</code> ke database <code>db_neo_apparel</code>. Tabel yang belum ditemukan: <?= e(implode(', ', $schemaMissing)) ?>.</div>
 <?php else: ?>
     <?php if ($error): ?><div class="alert error"><?= e($error) ?></div><?php endif; ?>
+    <?php if (!dss_can('prepare')): ?><div class="dss-locked-note"><strong>Mode hanya-lihat.</strong> Peran <?= e(dss_role_label()) ?> dapat memantau evaluasi, supplier, dan PO tetapi tidak mengubahnya.</div><?php endif; ?>
+    <?php $pendingApproval = (int)$pdo->query("SELECT COUNT(*) FROM dss_evaluations WHERE status='evaluated'")->fetchColumn(); if ($pendingApproval > 0 && dss_can('approve')): ?><div class="dss-inline-warning"><strong><?= $pendingApproval ?> evaluasi menunggu persetujuan Anda.</strong> Buka evaluasi berstatus “Sudah dihitung” di tabel bawah untuk meninjau dan memutuskan.</div><?php endif; ?>
     <section class="dss-stats-grid">
         <article class="dss-stat-card"><span class="dss-stat-icon purple">▣</span><div><small>Supplier aktif</small><strong><?= number_format($stats['suppliers']) ?></strong><span>Siap dievaluasi</span></div></article>
         <article class="dss-stat-card"><span class="dss-stat-icon blue">↔</span><div><small>Penawaran aktif</small><strong><?= number_format($stats['offers']) ?></strong><span>Harga dan ketentuan supplier</span></div></article>
         <article class="dss-stat-card"><span class="dss-stat-icon green">◎</span><div><small>Evaluasi tersimpan</small><strong><?= number_format($stats['evaluations']) ?></strong><span>Draf maupun sudah dihitung</span></div></article>
-        <article class="dss-stat-card"><span class="dss-stat-icon gold">✓</span><div><small>Keputusan disetujui</small><strong><?= number_format($stats['approved']) ?></strong><span>Disahkan administrator</span></div></article>
+        <article class="dss-stat-card"><span class="dss-stat-icon gold">✓</span><div><small>Keputusan disetujui</small><strong><?= number_format($stats['approved']) ?></strong><span>Disahkan manager</span></div></article>
     </section>
 
     <section class="dss-grid-home">
-        <article class="panel-card dss-create-panel">
+        <?php if (dss_can('prepare')): ?>
+            <article class="panel-card dss-create-panel">
             <div class="panel-heading"><div><h2>Buat evaluasi baru</h2><p>Setiap evaluasi menyimpan salinan bobot kriteria agar riwayatnya tetap konsisten.</p></div><span class="dss-step-badge">01</span></div>
             <form method="post" class="dss-form-grid">
                 <input type="hidden" name="csrf_token" value="<?= e(csrf()) ?>"><input type="hidden" name="action" value="create_evaluation">
@@ -115,6 +128,7 @@ include __DIR__ . '/layout_top.php';
                 <div class="dss-field full"><button class="btn primary" type="submit">Buat evaluasi <span aria-hidden="true">→</span></button></div>
             </form>
         </article>
+            <?php endif; ?>
 
         <aside class="dss-side-stack">
             <article class="panel-card dss-method-card"><span class="dss-method-kicker">METODE SAW</span><h2>Skor yang bisa dijelaskan</h2><p>Nilai cost dinormalisasi dengan membandingkan nilai minimum terhadap nilai supplier. Nilai benefit dibandingkan terhadap nilai maksimum.</p><div class="dss-formula">Skor akhir = Σ (nilai normalisasi × bobot)</div><small>Bobot per evaluasi harus berjumlah tepat 100%.</small></article>
@@ -122,6 +136,10 @@ include __DIR__ . '/layout_top.php';
         </aside>
     </section>
 
+    <?php if ($lowStock): ?>
+    <section class="panel-card" style="margin-top:16px"><div class="panel-heading"><div><div class="eyebrow">PEMICU PENGADAAN</div><h2>Stok menipis tanpa evaluasi supplier</h2><p>Stok ≤ <?= (int)$lowThreshold ?> unit dan belum ada evaluasi yang sedang berjalan.</p></div></div>
+    <div class="table-wrap"><table class="data-table dss-table"><thead><tr><th>Produk</th><th>Stok</th><th>Penawaran aktif</th><th></th></tr></thead><tbody><?php foreach ($lowStock as $ls): ?><tr><td><?= e($ls['product_name'] . ' · ' . $ls['sku']) ?><span class="table-secondary"><?= e(trim($ls['color'] . ' ' . $ls['size'])) ?></span></td><td><strong><?= (int)$ls['stock'] ?></strong></td><td><?= (int)$ls['offer_count'] ?> supplier</td><td><?php if (dss_can('prepare')): ?><form method="post"><input type="hidden" name="csrf_token" value="<?= e(csrf()) ?>"><input type="hidden" name="action" value="create_evaluation"><input type="hidden" name="title" value="<?= e('Pengadaan ' . $ls['product_name'] . ' (' . $ls['sku'] . ')') ?>"><input type="hidden" name="target_variation_id" value="<?= (int)$ls['id'] ?>"><input type="hidden" name="evaluation_date" value="<?= e(date('Y-m-d')) ?>"><input type="hidden" name="method" value="SAW"><button class="btn ghost" type="submit">Evaluasi supplier</button></form><?php endif; ?></td></tr><?php endforeach; ?></tbody></table></div></section>
+    <?php endif; ?>
     <section class="panel-card" style="margin-top:16px">
         <div class="panel-heading"><div><h2>Riwayat evaluasi</h2><p>Evaluasi terbaru ditampilkan lebih dahulu. Hasil tidak mengubah data transaksi pelanggan TPS.</p></div><span class="dss-table-count"><?= count($evaluations) ?> evaluasi</span></div>
         <div class="table-wrap"><table class="data-table dss-table"><thead><tr><th>Kode / evaluasi</th><th>Produk target</th><th>Alternatif</th><th>Status</th><th>Rekomendasi</th><th>Tanggal</th><th></th></tr></thead><tbody>

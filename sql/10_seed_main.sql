@@ -3371,7 +3371,7 @@ INSERT INTO `dss_criteria` (`id`,`criterion_code`,`criterion_name`,`criterion_ty
 (6,'PAYMENT_TERMS','Fleksibilitas termin pembayaran','benefit','days',5,'Jumlah hari tempo pembayaran; nilai lebih besar dapat dinilai lebih baik sesuai kebijakan toko.',1),
 (7,'SERVICE','Pelayanan dan komunikasi','benefit','rating',5,'Penilaian admin pada skala yang ditetapkan, misalnya 1 sampai 5.',1);
 INSERT INTO `dss_evaluations` (`id`,`evaluation_code`,`title`,`target_variation_id`,`method`,`evaluation_date`,`status`,`decision_notes`,`created_by`,`approved_by`,`approved_at`,`created_at`) VALUES
-(1,'DSS-SEED-0001','Pemilihan supplier Kaos Oversize Hitam (M)',2,'SAW',DATE_SUB(CURDATE(), INTERVAL 12 DAY),'approved','Pilih supplier peringkat 1; lakukan PO bertahap sesuai kebutuhan.',1,1,DATE_SUB(NOW(), INTERVAL 15840 MINUTE),DATE_SUB(NOW(), INTERVAL 17280 MINUTE)),
+(1,'DSS-SEED-0001','Pemilihan supplier Kaos Oversize Hitam (M)',2,'SAW',DATE_SUB(CURDATE(), INTERVAL 12 DAY),'approved','Pilih supplier peringkat 1; lakukan PO bertahap sesuai kebutuhan.',3,2,DATE_SUB(NOW(), INTERVAL 15840 MINUTE),DATE_SUB(NOW(), INTERVAL 17280 MINUTE)),
 (2,'DSS-SEED-0002','Evaluasi supplier Celana Chino Khaki 32',52,'SAW',DATE_SUB(CURDATE(), INTERVAL 10 DAY),'draft',NULL,1,NULL,NULL,DATE_SUB(NOW(), INTERVAL 14400 MINUTE));
 INSERT INTO `dss_evaluation_criteria` (`evaluation_id`,`criterion_id`,`weight_percent`) VALUES
 (1,1,30),
