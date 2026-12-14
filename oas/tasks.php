@@ -9,7 +9,10 @@ $stLabels = ['active' => 'Aktif', 'pending' => 'Menunggu', 'in_progress' => 'Dik
 if (!isset($stLabels[$st])) { $st = 'active'; }
 $q = trim((string)($_GET['q'] ?? ''));
 $focus = (int)($_GET['task'] ?? 0);
-$page = max(1, (int)($_GET['page'] ?? 1)); $per = 15;
+$page = max(1, (int)($_GET['page'] ?? 1)); $per = $board ? 200 : 15;
+if ($board) { $page = 1; }
+$board = ($_GET['view'] ?? '') === 'board';
+if ($board) { $st = 'any'; }
 $prioLabel = ['low' => 'Rendah', 'medium' => 'Sedang', 'high' => 'Tinggi', 'urgent' => 'Mendesak'];
 $prioTone = ['low' => 'neutral', 'medium' => 'info', 'high' => 'warning', 'urgent' => 'danger'];
 
@@ -31,8 +34,8 @@ if ($tasks) {
     $ids = implode(',', array_map('intval', array_column($tasks, 'id')));
     foreach ($pdo->query("SELECT c.*, u.name uname FROM task_comments c JOIN users u ON u.id = c.user_id WHERE c.task_id IN ($ids) ORDER BY c.id")->fetchAll() as $cm) { $comments[(int)$cm['task_id']][] = $cm; }
 }
-$self = oas_url(['tab' => 'tasks', 'v' => $v, 'st' => $st === 'active' ? null : $st, 'q' => $q, 'page' => $page > 1 ? $page : null]);
-$base = ['tab' => 'tasks', 'q' => $q];
+$self = oas_url(['tab' => 'tasks', 'view' => $board ? 'board' : null, 'v' => $v, 'st' => $st === 'active' ? null : $st, 'q' => $q, 'page' => $page > 1 ? $page : null]);
+$base = ['tab' => 'tasks', 'q' => $q, 'view' => $board ? 'board' : null];
 $dtLocal = fn($d) => $d ? date('Y-m-d\TH:i', strtotime($d)) : '';
 ?>
 <details class="card oas-create" <?= !$tasks && !$q ? 'open' : '' ?>><summary><b>+ Buat tugas baru</b></summary>
@@ -51,11 +54,55 @@ $dtLocal = fn($d) => $d ? date('Y-m-d\TH:i', strtotime($d)) : '';
 <div class="chips">
     <?php foreach ($views as $k => $l): ?><a class="chip <?= $v === $k ? 'on' : '' ?>" href="<?= e(oas_url($base + ['v' => $k, 'st' => $st === 'active' ? null : $st])) ?>"><?= e($l) ?></a><?php endforeach; ?>
     <span style="flex:1"></span>
-    <?php foreach (['active', 'completed', 'any'] as $k): ?><a class="chip <?= $st === $k ? 'on' : '' ?>" href="<?= e(oas_url($base + ['v' => $v, 'st' => $k === 'active' ? null : $k])) ?>"><?= e($stLabels[$k]) ?></a><?php endforeach; ?>
+    <?php if (!$board): foreach (['active', 'completed', 'any'] as $k): ?><a class="chip <?= $st === $k ? 'on' : '' ?>" href="<?= e(oas_url($base + ['v' => $v, 'st' => $k === 'active' ? null : $k])) ?>"><?= e($stLabels[$k]) ?></a><?php endforeach; endif; ?>
 </div>
 <form method="get" class="card oas-filter"><input type="hidden" name="tab" value="tasks"><input type="hidden" name="v" value="<?= e($v) ?>"><input type="hidden" name="st" value="<?= e($st) ?>">
     <div><label for="tq">Cari tugas</label><input id="tq" name="q" value="<?= e($q) ?>" placeholder="judul atau deskripsi"></div><button class="btn-sm primary">Cari</button><a class="btn-sm" href="office.php?tab=tasks">Reset</a></form>
 
+<div class="chips"><a class="chip <?= !$board ? 'on' : '' ?>" href="<?= e(oas_url(['tab' => 'tasks', 'v' => $v, 'q' => $q])) ?>">Daftar</a><a class="chip <?= $board ? 'on' : '' ?>" href="<?= e(oas_url(['tab' => 'tasks', 'view' => 'board', 'v' => $v, 'q' => $q])) ?>">Papan Kanban</a></div>
+<?php if ($board):
+    $cols = ['pending' => ['Menunggu', []], 'in_progress' => ['Dikerjakan', []], 'completed' => ['Selesai (14 hari)', []]];
+    foreach ($tasks as $t) {
+        if ($t['status'] === 'completed' && (!$t['completed_at'] || strtotime($t['completed_at']) < strtotime('-14 days'))) { continue; }
+        if (isset($cols[$t['status']])) { $cols[$t['status']][1][] = $t; }
+    }
+    $order = array_keys($cols);
+?>
+<form method="post" id="kb-form" style="display:none"><?= csrf_field() ?><input type="hidden" name="action" value="task_status"><input type="hidden" name="task_id" id="kb-id"><input type="hidden" name="status" id="kb-st"><input type="hidden" name="back" value="<?= e($self) ?>"></form>
+<div class="kanban">
+<?php foreach ($cols as $key => [$label, $list]): ?>
+    <section class="kb-col" data-status="<?= e($key) ?>" aria-label="<?= e($label) ?>"><h3><?= e($label) ?> <span class="oas-count"><?= count($list) ?></span></h3>
+    <?php foreach ($list as $t): $late = in_array($t['status'], ['pending', 'in_progress'], true) && $t['due_date'] && strtotime($t['due_date']) < time(); $i = array_search($t['status'], $order, true);
+          $canMove = $mgmt || (int)$t['assignee_id'] === $uid || (int)$t['assigner_id'] === $uid; ?>
+        <article class="kb-card <?= $late ? 'late' : '' ?>" <?= $canMove ? 'draggable="true"' : '' ?> data-id="<?= (int)$t['id'] ?>">
+            <b><a class="text-link" href="<?= e(oas_url(['tab' => 'tasks', 'task' => (int)$t['id']])) ?>"><?= e($t['title']) ?></a></b>
+            <small class="muted"><?= e($t['assignee'] ?: 'belum ditentukan') ?><?= $t['due_date'] ? ' · ' . e(date('d M H:i', strtotime($t['due_date']))) : '' ?></small>
+            <span><span class="status-pill <?= $prioTone[$t['priority']] ?>"><?= e($prioLabel[$t['priority']]) ?></span><?= $t['recur'] !== 'none' ? ' <span class="status-pill neutral">↻</span>' : '' ?></span>
+            <?php if ($canMove): ?><span class="kb-move"><?php foreach ([-1 => '◀', 1 => '▶'] as $dir => $ar): $to = $order[$i + $dir] ?? null; if (!$to) { continue; } ?>
+                <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="task_status"><input type="hidden" name="task_id" value="<?= (int)$t['id'] ?>"><input type="hidden" name="status" value="<?= e($to) ?>"><input type="hidden" name="back" value="<?= e($self) ?>"><button class="btn-sm" title="Pindah ke <?= e($cols[$to][0]) ?>" aria-label="Pindah ke <?= e($cols[$to][0]) ?>"><?= $ar ?></button></form><?php endforeach; ?></span><?php endif; ?>
+        </article>
+    <?php endforeach; ?>
+    <?php if (!$list): ?><p class="muted kb-empty">Kosong</p><?php endif; ?>
+    </section>
+<?php endforeach; ?>
+</div>
+<script>
+(function(){
+  var f=document.getElementById('kb-form'),dragId=null;
+  document.querySelectorAll('.kb-card[draggable]').forEach(function(c){
+    c.addEventListener('dragstart',function(e){dragId=c.dataset.id;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',dragId);c.classList.add('drag');});
+    c.addEventListener('dragend',function(){c.classList.remove('drag');document.querySelectorAll('.kb-col').forEach(function(x){x.classList.remove('over');});});
+  });
+  document.querySelectorAll('.kb-col').forEach(function(col){
+    col.addEventListener('dragover',function(e){e.preventDefault();col.classList.add('over');});
+    col.addEventListener('dragleave',function(){col.classList.remove('over');});
+    col.addEventListener('drop',function(e){e.preventDefault();var id=dragId||e.dataTransfer.getData('text/plain');if(!id)return;
+      var card=document.querySelector('.kb-card[data-id="'+id+'"]');if(card&&card.closest('.kb-col')===col)return;
+      document.getElementById('kb-id').value=id;document.getElementById('kb-st').value=col.dataset.status;f.submit();});
+  });
+})();
+</script>
+<?php return; endif; ?>
 <?php if (!$tasks): ?><div class="card" style="text-align:center;padding:36px"><h3>Tidak ada tugas</h3><p class="muted">Tidak ada tugas pada tampilan ini.</p></div><?php endif; ?>
 <div class="oas-tasks">
 <?php foreach ($tasks as $t):

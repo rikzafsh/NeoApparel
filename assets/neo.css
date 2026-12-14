@@ -1084,3 +1084,17 @@ html.lb-open{overflow:hidden}
 .oas-json{background:#f6f7fb;border-radius:8px;padding:8px 10px;font-size:11.5px;max-height:220px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0 8px}
 .oas-check{display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer}.oas-check input{width:auto}
 .oas-audit-filter{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}.oas-audit-filter>div{min-width:140px;flex:1}
+
+/* ===== OAS v2.7: kanban, absensi, tag ===== */
+.kanban{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start}
+.kb-col{background:#f3f4fb;border:2px dashed transparent;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px;min-height:160px}
+.kb-col.over{border-color:var(--indigo);background:#ecebff}
+.kb-col h3{margin:0;font-size:13.5px;display:flex;align-items:center;gap:8px}
+.kb-card{background:#fff;border-radius:11px;padding:11px 12px;box-shadow:0 1px 3px rgba(30,30,80,.08);display:flex;flex-direction:column;gap:6px;cursor:grab;border-left:4px solid var(--line)}
+.kb-card.late{border-left-color:#d6334f}.kb-card.drag{opacity:.45}
+.kb-card b{overflow-wrap:anywhere;font-size:13.5px}
+.kb-move{display:flex;gap:6px;justify-content:flex-end}.kb-move .btn-sm{padding:3px 10px}
+.kb-empty{margin:6px 0;text-align:center;font-size:12.5px}
+@media (max-width:860px){.kanban{grid-template-columns:1fr}.kb-card{cursor:default}}
+.oas-clock{display:flex;justify-content:space-between;gap:18px;align-items:center;flex-wrap:wrap}
+.oas-clock .oas-row-form{display:flex;gap:8px;flex-wrap:wrap}.oas-clock .oas-row-form input{min-width:200px}

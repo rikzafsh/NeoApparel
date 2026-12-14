@@ -79,10 +79,41 @@ function render_error_page(int $code, string $title, string $text): never
 }
 
 /* ---------- notifikasi & audit ---------- */
+/** Jenis notifikasi yang dapat diatur pengguna (jenis lain selalu tampil di dalam aplikasi). */
+const NOTIFY_PREF_TYPES = [
+    'order' => 'Pesanan', 'payment' => 'Pembayaran', 'task' => 'Tugas', 'approval' => 'Persetujuan dokumen', 'message' => 'Pesan internal',
+    'announcement' => 'Pengumuman', 'event' => 'Kalender & acara', 'leave' => 'Cuti', 'report' => 'Laporan bulanan',
+    'knowledge_request' => 'Permintaan pengetahuan', 'review_photo' => 'Moderasi foto ulasan',
+];
+/** Preferensi notifikasi pengguna: [type => ['in_app'=>bool,'email'=>bool]]. Default: dalam aplikasi aktif, email mati. */
+function notify_prefs(PDO $pdo, int $uid, bool $refresh = false): array
+{
+    static $cache = [];
+    if ($refresh) { unset($cache[$uid]); }
+    if (!isset($cache[$uid])) {
+        $cache[$uid] = [];
+        try {
+            $s = $pdo->prepare('SELECT type, in_app, email FROM notification_prefs WHERE user_id = ?');
+            $s->execute([$uid]);
+            foreach ($s->fetchAll() as $r) { $cache[$uid][$r['type']] = ['in_app' => (bool)$r['in_app'], 'email' => (bool)$r['email']]; }
+        } catch (Throwable $e) { /* tabel belum dimigrasi */ }
+    }
+    return $cache[$uid];
+}
 function notify(PDO $pdo, int $uid, string $type, string $title, string $msg, ?string $rt = null, ?int $rid = null): void
 {
-    $s = $pdo->prepare('INSERT INTO notifications(user_id,type,title,message,related_type,related_id) VALUES(?,?,?,?,?,?)');
-    $s->execute([$uid, $type, $title, $msg, $rt, $rid]);
+    $p = notify_prefs($pdo, $uid)[$type] ?? ['in_app' => true, 'email' => false];
+    if ($p['in_app']) {
+        $s = $pdo->prepare('INSERT INTO notifications(user_id,type,title,message,related_type,related_id) VALUES(?,?,?,?,?,?)');
+        $s->execute([$uid, $type, $title, $msg, $rt, $rid]);
+    }
+    if ($p['email'] && neo_config('mail_enabled', false)) {
+        try {
+            $link = rtrim((string)neo_config('base_url', ''), '/');
+            $pdo->prepare('INSERT INTO email_outbox(user_id,to_email,subject,body) SELECT id, email, ?, ? FROM users WHERE id = ? AND is_active = 1')
+                ->execute([mb_substr($title, 0, 240), $msg . ($link ? "\n\nBuka: $link/notifications.php" : ''), $uid]);
+        } catch (Throwable $e) { /* antrean email gagal tidak boleh menggagalkan proses utama */ }
+    }
 }
 /** Kirim notifikasi ke semua pengguna aktif dengan salah satu peran tertentu. */
 function notify_roles(PDO $pdo, array $roleNames, string $type, string $title, string $msg, ?string $rt = null, ?int $rid = null): int
@@ -154,7 +185,7 @@ function status_label(string $s): string
     static $m = ['pending' => 'Menunggu', 'processing' => 'Diproses', 'shipped' => 'Dikirim', 'completed' => 'Selesai', 'cancelled' => 'Dibatalkan',
         'paid' => 'Lunas', 'failed' => 'Gagal', 'refunded' => 'Dikembalikan', 'delivered' => 'Terkirim', 'returned' => 'Diretur',
         'in_progress' => 'Dikerjakan', 'approved' => 'Disetujui', 'rejected' => 'Ditolak', 'under_review' => 'Ditinjau', 'draft' => 'Draf', 'archived' => 'Arsip',
-        'success' => 'Berhasil', 'expired' => 'Kedaluwarsa', 'open' => 'Terbuka', 'acknowledged' => 'Diakui', 'resolved' => 'Selesai', 'dismissed' => 'Diabaikan', 'waiting' => 'Antre'];
+        'success' => 'Berhasil', 'expired' => 'Kedaluwarsa', 'open' => 'Terbuka', 'acknowledged' => 'Diakui', 'resolved' => 'Selesai', 'dismissed' => 'Diabaikan', 'waiting' => 'Antre', 'sent' => 'Terkirim'];
     return $m[$s] ?? ucfirst(str_replace('_', ' ', $s));
 }
 function status_tone(string $s): string

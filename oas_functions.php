@@ -275,6 +275,7 @@ function oas_notification_link(array $n): ?string
         case 'kms_request': return has_any(['manager', 'admin']) ? 'kms_requests.php' : 'knowledge_request.php';
         case 'review': return has_any(['manager', 'admin']) ? 'review_photos.php' : null;
         case 'product': return 'product.php?id=' . $id;
+        case 'leave_request': return 'office.php?tab=hr&s=leave';
         case 'conversation': return 'office.php?tab=messages&c=' . $id;
         case 'announcement': return 'office.php?tab=announcements';
         case 'event': return 'office.php?tab=calendar&ev=' . $id;

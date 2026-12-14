@@ -38,7 +38,7 @@ $evIds = array_map(fn($i) => (int)$i['id'], array_filter($dayItems, fn($i) => $i
 if ($evIds) {
     foreach ($pdo->query('SELECT a.event_id, a.response, u.name, a.user_id FROM calendar_attendees a JOIN users u ON u.id = a.user_id WHERE a.event_id IN (' . implode(',', $evIds) . ') ORDER BY u.name')->fetchAll() as $r) { $attBy[(int)$r['event_id']][] = $r; }
 }
-$kindTone = ['meeting' => 'info', 'reminder' => 'warning', 'deadline' => 'danger', 'other' => 'neutral', 'task' => 'success'];
+$kindTone = ['leave' => 'neutral', 'meeting' => 'info', 'reminder' => 'warning', 'deadline' => 'danger', 'other' => 'neutral', 'task' => 'success'];
 $respLbl = ['pending' => 'menunggu', 'yes' => 'hadir', 'no' => 'tidak hadir'];
 $dayNames = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
 $timeLbl = fn($i) => $i['type'] === 'task' ? date('H:i', strtotime($i['start'])) : ($i['all_day'] ? 'Sepanjang hari' : date('H:i', strtotime($i['start'])) . '–' . date('H:i', strtotime($i['end'])));
@@ -85,7 +85,10 @@ $timeLbl = fn($i) => $i['type'] === 'task' ? date('H:i', strtotime($i['start']))
         <h2 class="oas-h2"><?= e(date('j', strtotime($sel)) . ' ' . oas_month_name((int)date('n', strtotime($sel))) . ' ' . date('Y', strtotime($sel))) ?></h2>
         <?php if (!$dayItems): ?><div class="card muted" style="padding:22px">Tidak ada agenda pada tanggal ini.</div><?php endif; ?>
         <?php foreach ($dayItems as $i): ?>
-            <?php if ($i['type'] === 'task'): $r = $i['row']; ?>
+            <?php if ($i['type'] === 'leave'): $r = $i['row']; ?>
+                <article class="card oas-task"><div class="oas-task-head"><h3><?= e($i['title']) ?></h3><span class="status-pill info"><?= e(OAS_LEAVE_KINDS[$r['kind']] ?? 'Cuti') ?></span></div>
+                    <p class="oas-meta"><?= e(date('d M', strtotime($r['start_date'])) . ' – ' . date('d M Y', strtotime($r['end_date']))) ?></p></article>
+            <?php elseif ($i['type'] === 'task'): $r = $i['row']; ?>
                 <article class="card oas-task"><div class="oas-task-head"><h3><a class="text-link" href="<?= e(oas_url(['tab' => 'tasks', 'task' => $i['id']])) ?>"><?= e($i['title']) ?></a></h3><span class="status-pill success">Tenggat tugas</span></div>
                     <p class="oas-meta">Jatuh tempo <?= e(date('H:i', strtotime($i['start']))) ?> · prioritas <?= e($r['priority']) ?></p></article>
             <?php else: $r = $i['row']; $canEv = (int)$r['creator_id'] === $uid || $mgmt; $atts = $attBy[$i['id']] ?? []; $meAtt = null; foreach ($atts as $a) { if ((int)$a['user_id'] === $uid) { $meAtt = $a; } } ?>

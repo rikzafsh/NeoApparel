@@ -243,6 +243,17 @@ function oas_calendar_items(PDO $pdo, int $uid, string $from, string $to): array
     foreach ($t->fetchAll() as $r) {
         $by[substr($r['due_date'], 0, 10)][] = ['type' => 'task', 'id' => (int)$r['id'], 'title' => $r['title'], 'kind' => 'task', 'start' => $r['due_date'], 'end' => $r['due_date'], 'all_day' => false, 'row' => $r];
     }
+    try {
+        $l = $pdo->prepare("SELECT l.*, u.name uname FROM leave_requests l JOIN users u ON u.id = l.user_id WHERE l.status = 'approved' AND l.start_date <= ? AND l.end_date >= ?");
+        $l->execute([$to, $from]);
+        foreach ($l->fetchAll() as $r) {
+            $d = max($from, $r['start_date']); $last = min($to, $r['end_date']);
+            for ($n = 0; $d <= $last && $n < 62; $n++, $d = date('Y-m-d', strtotime($d . ' +1 day'))) {
+                if ((int)date('N', strtotime($d)) > 5) { continue; }
+                $by[$d][] = ['type' => 'leave', 'id' => (int)$r['id'], 'title' => 'Cuti: ' . $r['uname'], 'kind' => 'leave', 'start' => $d . ' 00:00:00', 'end' => $d . ' 23:59:59', 'all_day' => true, 'row' => $r];
+            }
+        }
+    } catch (Throwable $e) { /* tabel cuti belum dimigrasi */ }
     foreach ($by as &$list) { usort($list, fn($a, $b) => [(int)!$a['all_day'], $a['start']] <=> [(int)!$b['all_day'], $b['start']]); }
     return $by;
 }

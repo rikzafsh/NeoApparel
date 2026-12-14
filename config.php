@@ -7,7 +7,7 @@ declare(strict_types=1);
  */
 const APP_NAME = 'Neo Apparel';
 const APP_TAGLINE = 'Fashion · Operasi · Insight';
-const APP_VERSION = '2.6.0';
+const APP_VERSION = '2.7.0';
 
 function neo_config(string $key, mixed $default = null): mixed
 {
@@ -26,6 +26,9 @@ function neo_config(string $key, mixed $default = null): mixed
             'review_photo_moderation' => true,   // true: foto ulasan tampil setelah disetujui manager/admin
             'review_max_photos' => 5,
             'debug'        => false,
+            'mail_enabled' => false,             // true: notifikasi yang dipilih pengguna juga dikirim lewat email (oas_cron.php)
+            'mail_from'    => 'no-reply@neoapparel.local',
+            'base_url'     => '',                // mis. https://toko.example.com/neo (dipakai pada tautan email)
         ];
         $local = __DIR__ . '/config.local.php';
         if (is_file($local)) {

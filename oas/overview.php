@@ -33,7 +33,7 @@ $msgUnread = oas_msg_unread_total($pdo, $uid);
 <div class="card oas-today">
     <?php foreach ($annNew as $a): ?><a class="oas-today-row" href="office.php?tab=announcements"><span class="status-pill info">Pengumuman</span> <?= e($a['title']) ?></a><?php endforeach; ?>
     <?php if ($msgUnread): ?><a class="oas-today-row" href="office.php?tab=messages"><span class="status-pill warning">Pesan</span> <?= (int)$msgUnread ?> pesan belum dibaca</a><?php endif; ?>
-    <?php foreach (array_slice($todayItems, 0, 5) as $i): ?><a class="oas-today-row" href="<?= e($i['type'] === 'task' ? oas_url(['tab' => 'tasks', 'task' => $i['id']]) : oas_url(['tab' => 'calendar', 'ev' => $i['id']])) ?>"><span class="status-pill <?= $i['type'] === 'task' ? 'success' : 'neutral' ?>">Hari ini</span> <?= e($i['title']) ?> <small class="muted"><?= $i['all_day'] ? 'sepanjang hari' : e(date('H:i', strtotime($i['start']))) ?></small></a><?php endforeach; ?>
+    <?php foreach (array_slice($todayItems, 0, 5) as $i): ?><a class="oas-today-row" href="<?= e($i['type'] === 'task' ? oas_url(['tab' => 'tasks', 'task' => $i['id']]) : ($i['type'] === 'event' ? oas_url(['tab' => 'calendar', 'ev' => $i['id']]) : oas_url(['tab' => 'calendar']))) ?>"><span class="status-pill <?= $i['type'] === 'task' ? 'success' : 'neutral' ?>">Hari ini</span> <?= e($i['title']) ?> <small class="muted"><?= $i['all_day'] ? 'sepanjang hari' : e(date('H:i', strtotime($i['start']))) ?></small></a><?php endforeach; ?>
 </div>
 <?php endif; ?>
 <div class="oas-kpis">

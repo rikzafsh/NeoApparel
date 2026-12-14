@@ -184,6 +184,20 @@ Semua ada di `office.php` (tab baru di samping Pesanan/Stok/Tugas/Dokumen):
 
 Upgrade database yang sudah ada: impor `sql/09_migration_oas_v26.sql` (aman dijalankan ulang).
 
+## OAS v2.7 — notifikasi, dokumen, Kanban, SDM
+
+- **Pengaturan notifikasi** (`notifications.php`, bagian bawah) — setiap pengguna memilih per jenis (pesanan, tugas, persetujuan, pesan, pengumuman, kalender, cuti, dll.) apakah tampil di aplikasi dan/atau dikirim lewat email. Jenis yang tidak dapat diatur (mis. peringatan sistem) selalu tampil di aplikasi.
+- **Email** — nonaktif secara default. Aktifkan di `config.local.php`: `'mail_enabled' => true`, `'mail_from' => 'no-reply@domain-anda'`, `'base_url' => 'https://domain-anda/neo'`. Email masuk antrean `email_outbox` dan dikirim oleh `oas_cron.php` memakai fungsi `mail()` PHP (server harus punya MTA/sendmail). Maksimal 3 percobaan per surat; alamat/subjek disaring dari injeksi header.
+- **Tag & masa simpan dokumen** — tag bebas (maks. 6, otomatis dinormalkan), awan tag + filter, serta tanggal *simpan sampai*. Manager/admin dapat memfilter dokumen yang masa simpannya lewat/segera berakhir; pemilik dan manager diingatkan sekali oleh cron. Sistem **tidak menghapus** dokumen otomatis.
+- **Papan Kanban** (Tugas → *Papan Kanban*) — kolom Menunggu / Dikerjakan / Selesai (14 hari). Kartu dapat diseret antar kolom, atau dipindah dengan tombol ◀ ▶ (untuk layar sentuh).
+- **Absensi & cuti** (tab *Absensi & cuti*):
+  - Absen masuk/pulang sekali per hari; terlambat bila lewat jam masuk + toleransi (`OAS_WORK_START`, `OAS_LATE_GRACE_MIN` di `oas_more_functions.php`). Manager/admin melihat kehadiran hari ini dan rekap bulanan.
+  - Pengajuan cuti (tahunan/sakit/lainnya): hanya hari kerja (Sen–Jum) yang dihitung, jatah tahunan 12 hari (`OAS_LEAVE_QUOTA`), tidak boleh bertabrakan atau melewati pergantian tahun; izin sakit boleh mundur 7 hari. Manager/admin menyetujui atau menolak (alasan wajib), tidak dapat memutuskan cutinya sendiri. Cuti disetujui tampil di kalender tim dan menggantikan kewajiban absen.
+
+Upgrade database: impor `sql/10_migration_oas_v27.sql` (aman dijalankan ulang). Cron yang sama (`*/5 * * * * php /path/oas_cron.php`) kini juga mengirim email dan pengingat retensi.
+
+Belum ada: tanda tangan digital tersertifikasi (membutuhkan penyedia tanda tangan elektronik resmi) dan pengiriman email lewat SMTP langsung (saat ini memakai `mail()`).
+
 ## Data demo (seed)
 
 Dibuat relatif terhadap waktu impor sehingga dashboard selalu "segar": 10 pengguna, 14 produk / 90 variasi, 380 pesanan 60 hari terakhir (semua status), mutasi stok konsisten, 5 supplier + penawaran, 9 PO historis, 2 evaluasi DSS, tugas, dokumen & persetujuan, 13 artikel KMS. Skenario sengaja ditanam agar sistem pakar punya sesuatu untuk disimpulkan: stok kritis dengan/tanpa keputusan DSS, lonjakan permintaan, PO dalam perjalanan, dead stock, overstock, margin tipis, keluhan kualitas, pesanan belum dibayar, SLA pengiriman terlewat, paket tertahan, persetujuan tertunda, dan supplier berisiko.

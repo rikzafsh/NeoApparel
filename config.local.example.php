@@ -13,4 +13,8 @@ return [
     // Foto ulasan: true = tampil setelah disetujui manager/admin (disarankan); false = langsung tampil.
     'review_photo_moderation' => true,
     'review_max_photos'       => 5,
+    // Email notifikasi (opsional). Memakai fungsi mail() PHP, jadi server harus punya MTA/sendmail yang terkonfigurasi.
+    'mail_enabled' => false,
+    'mail_from'    => 'no-reply@toko-anda.test',
+    'base_url'     => '',   // mis. https://toko-anda.test/neo
 ];

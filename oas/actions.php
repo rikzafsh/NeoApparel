@@ -139,12 +139,15 @@ try {
             if ($title === '' || mb_strlen($title) > 200) { $fail('Judul dokumen wajib diisi (maks. 200 karakter).'); }
             if (!in_array($cat, OAS_DOC_CATEGORIES, true)) { $cat = 'Umum'; }
             if (in_array($uid, $chain, true)) { $fail('Anda tidak dapat menyetujui dokumen Anda sendiri.'); }
+            $tags = oas_parse_tags((string)($_POST['tags'] ?? ''));
+            $retention = oas_parse_retention((string)($_POST['retention_until'] ?? ''));
             $f = oas_doc_store($_FILES['document'] ?? []);
             $pdo->beginTransaction();
             try {
-                $pdo->prepare('INSERT INTO documents(owner_id,title,category,file_path,file_name,mime_type,file_size,status) VALUES(?,?,?,?,?,?,?,?)')
-                    ->execute([$uid, $title, $cat, $f['path'], $f['name'], $f['mime'], $f['size'], $chain ? 'under_review' : 'draft']);
+                $pdo->prepare('INSERT INTO documents(owner_id,title,category,file_path,file_name,mime_type,file_size,status,retention_until) VALUES(?,?,?,?,?,?,?,?,?)')
+                    ->execute([$uid, $title, $cat, $f['path'], $f['name'], $f['mime'], $f['size'], $chain ? 'under_review' : 'draft', $retention]);
                 $did = (int)$pdo->lastInsertId();
+                oas_doc_set_tags($pdo, $did, $tags);
                 $steps = $chain ? oas_approval_chain_create($pdo, $did, $chain, $uid) : 0;
                 audit($pdo, $uid, 'CREATE', 'documents', $did, null, ['title' => $title, 'category' => $cat, 'approvers' => $chain]);
                 $pdo->commit();
@@ -188,8 +191,12 @@ try {
             $st = $pdo->prepare('SELECT * FROM documents WHERE id = ?'); $st->execute([$did]); $d = $st->fetch();
             if (!$d || ((int)$d['owner_id'] !== $uid && !$mgmt)) { $fail('Dokumen tidak ditemukan atau bukan milik Anda.'); }
             if ($title === '' || mb_strlen($title) > 200 || !in_array($cat, OAS_DOC_CATEGORIES, true)) { $fail('Judul/kategori tidak valid.'); }
-            $pdo->prepare('UPDATE documents SET title=?, category=? WHERE id=?')->execute([$title, $cat, $did]);
-            audit($pdo, $uid, 'UPDATE', 'documents', $did, ['title' => $d['title'], 'category' => $d['category']], ['title' => $title, 'category' => $cat]);
+            $tags = oas_parse_tags((string)($_POST['tags'] ?? ''));
+            $retRaw = trim((string)($_POST['retention_until'] ?? ''));
+            $retention = $retRaw === (string)$d['retention_until'] ? $d['retention_until'] : oas_parse_retention($retRaw);
+            $pdo->prepare('UPDATE documents SET retention_notified=IF(retention_until <=> ?, retention_notified, 0), title=?, category=?, retention_until=? WHERE id=?')->execute([$retention, $title, $cat, $retention, $did]);
+            oas_doc_set_tags($pdo, $did, $tags);
+            audit($pdo, $uid, 'UPDATE', 'documents', $did, ['title' => $d['title'], 'category' => $d['category'], 'retention' => $d['retention_until']], ['title' => $title, 'category' => $cat, 'tags' => $tags, 'retention' => $retention]);
             $ok('Informasi dokumen diperbarui.');
 
         case 'doc_archive':
@@ -324,6 +331,26 @@ try {
             }
             $back = 'office.php?tab=messages&c=' . $cid;
             $ok('Pesan terkirim.');
+
+        /* ---------- ABSENSI & CUTI ---------- */
+        case 'att_in':
+            oas_clock_in($pdo, $u, (string)($_POST['note'] ?? ''));
+            $ok('Absen masuk tercatat pukul ' . date('H:i') . '.');
+
+        case 'att_out':
+            oas_clock_out($pdo, $u);
+            $ok('Absen pulang tercatat pukul ' . date('H:i') . '.');
+
+        case 'leave_request':
+            oas_leave_request($pdo, $u, (string)($_POST['kind'] ?? ''), (string)($_POST['start_date'] ?? ''), (string)($_POST['end_date'] ?? ''), (string)($_POST['reason'] ?? ''));
+            $ok('Pengajuan dikirim ke manager/admin.');
+
+        case 'leave_decide':
+            $ok(oas_leave_decide($pdo, (int)($_POST['id'] ?? 0), $u, (string)($_POST['status'] ?? ''), (string)($_POST['note'] ?? '')));
+
+        case 'leave_cancel':
+            oas_leave_cancel($pdo, (int)($_POST['id'] ?? 0), $u);
+            $ok('Pengajuan dibatalkan.');
 
         /* ---------- PENGUMUMAN ---------- */
         case 'ann_save':

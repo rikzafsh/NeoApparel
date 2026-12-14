@@ -19,6 +19,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     check_csrf();
     $a = $_POST['action'] ?? '';
     if ($a === 'read') { $pdo->prepare('UPDATE notifications SET is_read=1, read_at=NOW() WHERE id=? AND user_id=?')->execute([(int)($_POST['id'] ?? 0), $uid]); }
+    if ($a === 'prefs') {
+        $ins = $pdo->prepare('REPLACE INTO notification_prefs(user_id,type,in_app,email) VALUES(?,?,?,?)');
+        foreach (NOTIFY_PREF_TYPES as $t => $_) { $ins->execute([$uid, $t, empty($_POST['app'][$t]) ? 0 : 1, empty($_POST['mail'][$t]) ? 0 : 1]); }
+        notify_prefs($pdo, $uid, true);
+        flash('success', 'Pengaturan notifikasi disimpan.');
+        go('notifications.php#pengaturan');
+    }
     if ($a === 'all') { $pdo->prepare('UPDATE notifications SET is_read=1, read_at=NOW() WHERE user_id=? AND is_read=0')->execute([$uid]); flash('success', 'Semua notifikasi ditandai dibaca.'); }
     go('notifications.php' . (!empty($_POST['f']) && $_POST['f'] === 'unread' ? '?f=unread' : ''));
 }
@@ -30,7 +37,7 @@ $c = $pdo->prepare("SELECT COUNT(*) FROM notifications WHERE $W"); $c->execute([
 $unread = $pdo->prepare('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_read = 0'); $unread->execute([$uid]); $unread = (int)$unread->fetchColumn();
 $s = $pdo->prepare("SELECT * FROM notifications WHERE $W ORDER BY created_at DESC, id DESC LIMIT $per OFFSET " . (($page - 1) * $per));
 $s->execute([$uid]); $rows = $s->fetchAll();
-$typeLabel = ['order' => 'Pesanan', 'payment' => 'Pembayaran', 'task' => 'Tugas', 'approval' => 'Persetujuan', 'review_photo' => 'Foto ulasan', 'knowledge_request' => 'Pengetahuan', 'alert' => 'Peringatan', 'expert_system' => 'Sistem pakar'];
+$typeLabel = ['leave' => 'Cuti', 'message' => 'Pesan', 'announcement' => 'Pengumuman', 'event' => 'Kalender', 'order' => 'Pesanan', 'payment' => 'Pembayaran', 'task' => 'Tugas', 'approval' => 'Persetujuan', 'review_photo' => 'Foto ulasan', 'knowledge_request' => 'Pengetahuan', 'alert' => 'Peringatan', 'expert_system' => 'Sistem pakar'];
 
 $pageTitle = 'Notifikasi';
 include 'layout_top.php';
@@ -56,4 +63,17 @@ include 'layout_top.php';
 <?php endforeach; ?>
 </div>
 <?= oas_pager($total, $per, $page, ['f' => $f === 'unread' ? 'unread' : null], 'notifications.php') ?>
+<?php $prefs = notify_prefs($pdo, $uid); $mailOn = (bool)neo_config('mail_enabled', false); ?>
+<details class="card oas-create" id="pengaturan" style="margin-top:20px"><summary><b>Pengaturan notifikasi</b></summary>
+    <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="prefs">
+        <p class="muted">Pilih jenis pemberitahuan yang ingin Anda terima. <?= $mailOn ? 'Email dikirim ke ' . e($u['email']) . '.' : 'Pengiriman email belum diaktifkan oleh administrator.' ?></p>
+        <div class="table-wrap"><table class="eis-stack oas-table"><thead><tr><th>Jenis</th><th>Di aplikasi</th><th>Email</th></tr></thead><tbody>
+        <?php foreach (NOTIFY_PREF_TYPES as $t => $lbl): $p = $prefs[$t] ?? ['in_app' => true, 'email' => false]; ?>
+            <tr><td data-label="Jenis"><?= e($lbl) ?></td>
+                <td data-label="Di aplikasi"><label class="oas-check"><input type="checkbox" name="app[<?= e($t) ?>]" value="1" <?= $p['in_app'] ? 'checked' : '' ?>> Tampilkan</label></td>
+                <td data-label="Email"><label class="oas-check"><input type="checkbox" name="mail[<?= e($t) ?>]" value="1" <?= $p['email'] ? 'checked' : '' ?> <?= $mailOn ? '' : 'disabled' ?>> Kirim</label></td></tr>
+        <?php endforeach; ?>
+        </tbody></table></div>
+        <p style="margin-top:12px"><button class="btn-sm primary">Simpan pengaturan</button></p>
+    </form></details>
 <?php include 'layout_bottom.php'; ?>
