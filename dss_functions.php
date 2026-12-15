@@ -44,59 +44,6 @@ function dss_role_label(): string
     return 'Administrator (hanya lihat)';
 }
 
-/** Analisis sensitivitas: geser bobot tiap kriteria ±$step poin persentase (bobot lain disesuaikan proporsional). */
-function dss_sensitivity(PDO $pdo, int $evaluationId, float $step = 10.0): array
-{
-    $stmt = $pdo->prepare("SELECT r.candidate_id, r.calculation_details, s.name AS supplier_name FROM dss_evaluation_results r
-        JOIN dss_evaluation_candidates c ON c.id=r.candidate_id JOIN suppliers s ON s.id=c.supplier_id
-        WHERE c.evaluation_id=? AND c.candidate_status='included'");
-    $stmt->execute([$evaluationId]);
-    $cands = [];
-    $crit = [];
-    foreach ($stmt->fetchAll() as $row) {
-        $details = json_decode((string)$row['calculation_details'], true);
-        if (!is_array($details)) continue;
-        $cands[(int)$row['candidate_id']] = ['name' => $row['supplier_name'], 'n' => []];
-        foreach ($details as $d) {
-            $cid = (int)$d['criterion_id'];
-            $crit[$cid] = ['name' => $d['criterion_name'], 'w' => (float)$d['weight_percent']];
-            $cands[(int)$row['candidate_id']]['n'][$cid] = (float)$d['normalized_value'];
-        }
-    }
-    if (count($cands) < 2 || !$crit) return ['base' => null, 'rows' => [], 'changes' => 0, 'margin' => null];
-    $rank = static function (array $weights) use ($cands): array {
-        $tot = [];
-        foreach ($cands as $id => $c) {
-            $t = 0.0;
-            foreach ($weights as $cid => $w) $t += ($c['n'][$cid] ?? 0.0) * $w / 100.0;
-            $tot[$id] = $t;
-        }
-        arsort($tot);
-        return $tot;
-    };
-    $baseW = array_map(static fn($c) => $c['w'], $crit);
-    $base = $rank($baseW);
-    $keys = array_keys($base);
-    $baseWinner = $keys[0];
-    $margin = $base[$keys[0]] - $base[$keys[1]];
-    $rows = [];
-    $changes = 0;
-    foreach ($crit as $cid => $c) {
-        foreach ([-$step, $step] as $delta) {
-            $newW = max(0.0, min(100.0, $c['w'] + $delta));
-            $w = $baseW;
-            $rest = 100.0 - $c['w'];
-            foreach ($w as $k => $v) $w[$k] = $k === $cid ? $newW : ($rest > 0 ? $v * (100.0 - $newW) / $rest : (100.0 - $newW) / max(1, count($w) - 1));
-            $t = $rank($w);
-            $k2 = array_keys($t);
-            $changed = $k2[0] !== $baseWinner;
-            if ($changed) $changes++;
-            $rows[] = ['criterion' => $c['name'], 'delta' => $delta, 'new_weight' => $newW, 'winner' => $cands[$k2[0]]['name'], 'changed' => $changed];
-        }
-    }
-    return ['base' => $cands[$baseWinner]['name'], 'rows' => $rows, 'changes' => $changes, 'margin' => $margin];
-}
-
 /** Penerima notifikasi DSS: seluruh Manager aktif. */
 function dss_notify_managers(PDO $pdo, string $title, string $msg, string $rt, int $rid): void
 {
@@ -322,115 +269,6 @@ function dss_seed_offer_scores(PDO $pdo, int $candidateId, int $supplierId, ?arr
     }
 }
 
-function dss_calculate_saw(PDO $pdo, int $evaluationId): array
-{
-    $criteria = dss_evaluation_criteria($pdo, $evaluationId);
-    $candidates = dss_evaluation_candidates($pdo, $evaluationId);
-    $candidates = array_values(array_filter($candidates, static fn(array $candidate): bool => $candidate['candidate_status'] === 'included'));
-
-    if (!$criteria) {
-        throw new RuntimeException('Tambahkan minimal satu kriteria aktif pada evaluasi ini.');
-    }
-    if (count($candidates) < 2) {
-        throw new RuntimeException('Tambahkan minimal dua supplier yang diikutkan agar perbandingan bermakna.');
-    }
-    $weightTotal = array_sum(array_map(static fn(array $c): float => (float)$c['weight_percent'], $criteria));
-    if (abs($weightTotal - 100.0) > 0.02) {
-        throw new RuntimeException('Total bobot saat ini ' . dss_number($weightTotal) . '%. Atur total bobot menjadi 100%.');
-    }
-
-    $ids = array_map(static fn(array $c): int => (int)$c['id'], $candidates);
-    $scoresMap = dss_evaluation_scores_map($pdo, $ids);
-    $valuesByCriterion = [];
-    foreach ($criteria as $criterion) {
-        $criterionId = (int)$criterion['id'];
-        $values = [];
-        foreach ($candidates as $candidate) {
-            $candidateId = (int)$candidate['id'];
-            if (!isset($scoresMap[$candidateId][$criterionId])) {
-                throw new RuntimeException('Nilai kriteria "' . $criterion['criterion_name'] . '" untuk supplier ' . $candidate['supplier_name'] . ' belum diisi. Lengkapi semua nilai sebelum menghitung.');
-            }
-            $value = (float)$scoresMap[$candidateId][$criterionId]['raw_value'];
-            if ($value < 0 || !is_finite($value)) {
-                throw new RuntimeException('Nilai kriteria harus berupa angka yang valid dan tidak negatif.');
-            }
-            if ($criterion['value_type'] === 'percentage' && $value > 100) {
-                throw new RuntimeException('Nilai persentase kriteria ' . $criterion['criterion_name'] . ' tidak boleh melebihi 100.');
-            }
-            if ($criterion['value_type'] === 'rating' && ($value < 1 || $value > 5)) {
-                throw new RuntimeException('Rating kriteria ' . $criterion['criterion_name'] . ' harus berada pada skala 1–5.');
-            }
-            $values[$candidateId] = $value;
-        }
-        $valuesByCriterion[$criterionId] = $values;
-    }
-
-    $results = [];
-    foreach ($candidates as $candidate) {
-        $candidateId = (int)$candidate['id'];
-        $total = 0.0;
-        $detail = [];
-        foreach ($criteria as $criterion) {
-            $criterionId = (int)$criterion['id'];
-            $raw = $valuesByCriterion[$criterionId][$candidateId];
-            $series = array_values($valuesByCriterion[$criterionId]);
-            if ($criterion['criterion_type'] === 'benefit') {
-                $best = max($series);
-                $normalized = $best > 0 ? $raw / $best : 0.0;
-            } else {
-                $best = min($series);
-                if ($raw == 0.0) {
-                    $normalized = ($best == 0.0) ? 1.0 : 0.0;
-                } else {
-                    $normalized = $best / $raw;
-                }
-            }
-            $weighted = $normalized * ((float)$criterion['weight_percent'] / 100.0);
-            $total += $weighted;
-            $detail[] = [
-                'criterion_id' => $criterionId,
-                'criterion_code' => $criterion['criterion_code'],
-                'criterion_name' => $criterion['criterion_name'],
-                'type' => $criterion['criterion_type'],
-                'raw_value' => $raw,
-                'normalized_value' => $normalized,
-                'weight_percent' => (float)$criterion['weight_percent'],
-                'weighted_score' => $weighted,
-            ];
-        }
-        $results[] = ['candidate' => $candidate, 'total_score' => $total, 'details' => $detail];
-    }
-    usort($results, static function (array $a, array $b): int {
-        $scoreOrder = $b['total_score'] <=> $a['total_score'];
-        return $scoreOrder !== 0 ? $scoreOrder : strcmp((string)$a['candidate']['supplier_name'], (string)$b['candidate']['supplier_name']);
-    });
-
-    $pdo->beginTransaction();
-    try {
-        $delete = $pdo->prepare('DELETE r FROM dss_evaluation_results r JOIN dss_evaluation_candidates c ON c.id = r.candidate_id WHERE c.evaluation_id = ?');
-        $delete->execute([$evaluationId]);
-        $save = $pdo->prepare('INSERT INTO dss_evaluation_results (candidate_id, total_score, rank_position, is_recommended, calculation_details, algorithm_version, calculated_at) VALUES (?, ?, ?, ?, ?, ?, NOW())');
-        foreach ($results as $index => $result) {
-            $save->execute([
-                (int)$result['candidate']['id'],
-                $result['total_score'],
-                $index + 1,
-                $index === 0 ? 1 : 0,
-                json_encode($result['details'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-                'SAW-1.0',
-            ]);
-        }
-        $pdo->prepare("UPDATE dss_evaluations SET status = 'evaluated' WHERE id = ?")->execute([$evaluationId]);
-        $pdo->commit();
-    } catch (Throwable $error) {
-        if ($pdo->inTransaction()) {
-            $pdo->rollBack();
-        }
-        throw $error;
-    }
-
-    return $results;
-}
 
 /* ===================== Purchase Order supplier (v2.8) ===================== */
 
@@ -587,4 +425,250 @@ function dss_po_receive(PDO $pdo, int $poId, array $lines, string $receivedDate,
     } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
     dss_audit($pdo, $userId, 'po_receive', 'supplier_purchase_orders', $poId, ['status' => $po['status']], ['status' => $newStatus, 'received_date' => $receivedDate, 'stock_added' => $stockAdded]);
     if ($newStatus === 'received') dss_notify_managers($pdo, 'PO diterima penuh', $po['po_number'] . ' telah diterima penuh; stok bertambah ' . $stockAdded . ' unit (lolos kualitas).', 'supplier_po', $poId);
+}
+
+
+/* ===================== Metode keputusan: SAW, TOPSIS, WP (v2.9) ===================== */
+
+function dss_methods(): array
+{
+    return [
+        'SAW' => ['name' => 'SAW · Simple Additive Weighting', 'short' => 'SAW', 'version' => 'SAW-1.0',
+            'desc' => 'Nilai dinormalisasi (benefit: nilai ÷ terbesar; cost: terkecil ÷ nilai), dikalikan bobot, lalu dijumlahkan. Paling mudah dijelaskan.'],
+        'TOPSIS' => ['name' => 'TOPSIS · Closeness to Ideal Solution', 'short' => 'TOPSIS', 'version' => 'TOPSIS-1.0',
+            'desc' => 'Mengukur jarak tiap supplier ke solusi ideal positif (terbaik di semua kriteria) dan ideal negatif (terburuk). Skor = kedekatan relatif ke ideal.'],
+        'WP' => ['name' => 'WP · Weighted Product', 'short' => 'WP', 'version' => 'WP-1.0',
+            'desc' => 'Nilai dipangkatkan bobot (benefit: pangkat positif, cost: pangkat negatif) lalu dikalikan. Skor relatif terhadap jumlah seluruh alternatif.'],
+    ];
+}
+
+/** Muat & validasi matriks keputusan evaluasi: kriteria, alternatif (included), nilai[criterionId][candidateId]. */
+function dss_load_matrix(PDO $pdo, int $evaluationId): array
+{
+    $criteria = dss_evaluation_criteria($pdo, $evaluationId);
+    $candidates = array_values(array_filter(dss_evaluation_candidates($pdo, $evaluationId), static fn(array $c): bool => $c['candidate_status'] === 'included'));
+    if (!$criteria) throw new RuntimeException('Tambahkan minimal satu kriteria aktif pada evaluasi ini.');
+    if (count($candidates) < 2) throw new RuntimeException('Tambahkan minimal dua supplier yang diikutkan agar perbandingan bermakna.');
+    $weightTotal = array_sum(array_map(static fn(array $c): float => (float)$c['weight_percent'], $criteria));
+    if (abs($weightTotal - 100.0) > 0.02) throw new RuntimeException('Total bobot saat ini ' . dss_number($weightTotal) . '%. Atur total bobot menjadi 100%.');
+    $scoresMap = dss_evaluation_scores_map($pdo, array_map(static fn(array $c): int => (int)$c['id'], $candidates));
+    $values = [];
+    foreach ($criteria as $criterion) {
+        $cid = (int)$criterion['id'];
+        foreach ($candidates as $candidate) {
+            $kid = (int)$candidate['id'];
+            if (!isset($scoresMap[$kid][$cid])) throw new RuntimeException('Nilai kriteria "' . $criterion['criterion_name'] . '" untuk supplier ' . $candidate['supplier_name'] . ' belum diisi. Lengkapi semua nilai sebelum menghitung.');
+            $v = (float)$scoresMap[$kid][$cid]['raw_value'];
+            if ($v < 0 || !is_finite($v)) throw new RuntimeException('Nilai kriteria harus berupa angka yang valid dan tidak negatif.');
+            if ($criterion['value_type'] === 'percentage' && $v > 100) throw new RuntimeException('Nilai persentase kriteria ' . $criterion['criterion_name'] . ' tidak boleh melebihi 100.');
+            if ($criterion['value_type'] === 'rating' && ($v < 1 || $v > 5)) throw new RuntimeException('Rating kriteria ' . $criterion['criterion_name'] . ' harus berada pada skala 1–5.');
+            $values[$cid][$kid] = $v;
+        }
+    }
+    return ['criteria' => $criteria, 'candidates' => $candidates, 'values' => $values];
+}
+
+/** Hitung skor murni (tanpa DB). $weights: [criterionId => persen] untuk menimpa bobot (sensitivitas). Hasil terurut peringkat. */
+function dss_score(string $method, array $m, ?array $weights = null): array
+{
+    $criteria = $m['criteria']; $cands = $m['candidates']; $vals = $m['values'];
+    $w = [];
+    foreach ($criteria as $c) $w[(int)$c['id']] = ($weights[(int)$c['id']] ?? (float)$c['weight_percent']) / 100.0;
+    $cost = static fn(array $c): bool => $c['criterion_type'] === 'cost';
+    $perCand = [];
+    foreach ($cands as $k) $perCand[(int)$k['id']] = ['total' => 0.0, 'det' => []];
+
+    if ($method === 'TOPSIS') {
+        $norm = []; $weighted = []; $ideal = []; $anti = [];
+        foreach ($criteria as $c) {
+            $cid = (int)$c['id']; $den = sqrt(array_sum(array_map(static fn($x) => $x * $x, $vals[$cid])));
+            foreach ($vals[$cid] as $kid => $x) { $norm[$cid][$kid] = $den > 0 ? $x / $den : 0.0; $weighted[$cid][$kid] = $norm[$cid][$kid] * $w[$cid]; }
+            $col = $weighted[$cid];
+            $ideal[$cid] = $cost($c) ? min($col) : max($col);
+            $anti[$cid] = $cost($c) ? max($col) : min($col);
+        }
+        foreach ($perCand as $kid => &$pc) {
+            $dp = 0.0; $dn = 0.0;
+            foreach ($criteria as $c) { $cid = (int)$c['id']; $dp += ($weighted[$cid][$kid] - $ideal[$cid]) ** 2; $dn += ($weighted[$cid][$kid] - $anti[$cid]) ** 2; }
+            $dp = sqrt($dp); $dn = sqrt($dn);
+            $pc['total'] = ($dp + $dn) > 0 ? $dn / ($dp + $dn) : 0.0;
+            foreach ($criteria as $c) { $cid = (int)$c['id']; $pc['det'][$cid] = [$norm[$cid][$kid], $weighted[$cid][$kid]]; }
+        }
+        unset($pc);
+    } elseif ($method === 'WP') {
+        $S = [];
+        foreach ($perCand as $kid => &$pc) {
+            $prod = 1.0;
+            foreach ($criteria as $c) {
+                $cid = (int)$c['id']; $x = max($vals[$cid][$kid], 1e-6); $f = $x ** ($cost($c) ? -$w[$cid] : $w[$cid]);
+                $prod *= $f;
+                $col = $vals[$cid]; $best = $cost($c) ? max(min($col), 1e-6) : max($col);
+                $ratio = $best > 0 ? ($cost($c) ? $best / $x : $x / $best) : 0.0;
+                $pc['det'][$cid] = [$ratio, $f];
+            }
+            $S[$kid] = $prod;
+        }
+        unset($pc);
+        $sum = array_sum($S);
+        foreach ($perCand as $kid => &$pc) $pc['total'] = $sum > 0 ? $S[$kid] / $sum : 0.0;
+        unset($pc);
+    } else { // SAW
+        foreach ($perCand as $kid => &$pc) {
+            foreach ($criteria as $c) {
+                $cid = (int)$c['id']; $x = $vals[$cid][$kid]; $col = $vals[$cid];
+                if (!$cost($c)) { $best = max($col); $n = $best > 0 ? $x / $best : 0.0; }
+                else { $best = min($col); $n = $x == 0.0 ? ($best == 0.0 ? 1.0 : 0.0) : $best / $x; }
+                $pc['det'][$cid] = [$n, $n * $w[$cid]];
+                $pc['total'] += $n * $w[$cid];
+            }
+        }
+        unset($pc);
+    }
+    $results = [];
+    foreach ($cands as $k) {
+        $kid = (int)$k['id']; $details = [];
+        foreach ($criteria as $c) {
+            $cid = (int)$c['id'];
+            $details[] = ['criterion_id' => $cid, 'criterion_code' => $c['criterion_code'], 'criterion_name' => $c['criterion_name'], 'type' => $c['criterion_type'], 'value_type' => $c['value_type'],
+                'raw_value' => $vals[$cid][$kid], 'normalized_value' => $perCand[$kid]['det'][$cid][0], 'weight_percent' => $w[$cid] * 100.0, 'weighted_score' => $perCand[$kid]['det'][$cid][1]];
+        }
+        $results[] = ['candidate' => $k, 'total_score' => $perCand[$kid]['total'], 'details' => $details];
+    }
+    usort($results, static function (array $a, array $b): int {
+        $o = $b['total_score'] <=> $a['total_score'];
+        return $o !== 0 ? $o : strcmp((string)$a['candidate']['supplier_name'], (string)$b['candidate']['supplier_name']);
+    });
+    return $results;
+}
+
+/** Hitung dengan metode evaluasi (SAW/TOPSIS/WP) dan simpan hasil. */
+function dss_calculate(PDO $pdo, int $evaluationId): array
+{
+    $ev = dss_fetch_evaluation($pdo, $evaluationId);
+    if (!$ev) throw new RuntimeException('Evaluasi tidak ditemukan.');
+    $method = isset(dss_methods()[$ev['method']]) ? $ev['method'] : 'SAW';
+    $results = dss_score($method, dss_load_matrix($pdo, $evaluationId));
+    $version = dss_methods()[$method]['version'];
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare('DELETE r FROM dss_evaluation_results r JOIN dss_evaluation_candidates c ON c.id = r.candidate_id WHERE c.evaluation_id = ?')->execute([$evaluationId]);
+        $save = $pdo->prepare('INSERT INTO dss_evaluation_results (candidate_id, total_score, rank_position, is_recommended, calculation_details, algorithm_version, calculated_at) VALUES (?, ?, ?, ?, ?, ?, NOW())');
+        foreach ($results as $i => $r) $save->execute([(int)$r['candidate']['id'], $r['total_score'], $i + 1, $i === 0 ? 1 : 0, json_encode($r['details'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $version]);
+        $pdo->prepare("UPDATE dss_evaluations SET status = 'evaluated' WHERE id = ?")->execute([$evaluationId]);
+        $pdo->commit();
+    } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
+    return $results;
+}
+
+/** Bandingkan seluruh metode pada data yang sama (tidak disimpan). */
+function dss_compare_methods(PDO $pdo, int $evaluationId): array
+{
+    try { $m = dss_load_matrix($pdo, $evaluationId); } catch (Throwable $e) { return []; }
+    $out = [];
+    foreach (dss_methods() as $code => $info) {
+        $r = dss_score($code, $m);
+        $out[$code] = ['winner' => $r[0]['candidate']['supplier_name'], 'score' => $r[0]['total_score'], 'order' => array_map(static fn($x) => $x['candidate']['supplier_name'], $r)];
+    }
+    return $out;
+}
+
+/** Analisis sensitivitas: geser bobot tiap kriteria ±$step poin (bobot lain proporsional) memakai metode evaluasi. */
+function dss_sensitivity(PDO $pdo, int $evaluationId, float $step = 10.0): array
+{
+    $empty = ['base' => null, 'rows' => [], 'changes' => 0, 'margin' => null];
+    $ev = dss_fetch_evaluation($pdo, $evaluationId);
+    if (!$ev) return $empty;
+    try { $m = dss_load_matrix($pdo, $evaluationId); } catch (Throwable $e) { return $empty; }
+    $method = isset(dss_methods()[$ev['method']]) ? $ev['method'] : 'SAW';
+    $base = dss_score($method, $m);
+    $baseWinner = $base[0]['candidate']['supplier_name'];
+    $margin = $base[0]['total_score'] - $base[1]['total_score'];
+    $baseW = []; foreach ($m['criteria'] as $c) $baseW[(int)$c['id']] = (float)$c['weight_percent'];
+    $rows = []; $changes = 0;
+    foreach ($m['criteria'] as $c) {
+        $cid = (int)$c['id'];
+        foreach ([-$step, $step] as $delta) {
+            $newW = max(0.0, min(100.0, $baseW[$cid] + $delta));
+            $rest = 100.0 - $baseW[$cid]; $w = $baseW;
+            foreach ($w as $k => $v) $w[$k] = $k === $cid ? $newW : ($rest > 0 ? $v * (100.0 - $newW) / $rest : (100.0 - $newW) / max(1, count($w) - 1));
+            $win = dss_score($method, $m, $w)[0]['candidate']['supplier_name'];
+            $changed = $win !== $baseWinner; if ($changed) $changes++;
+            $rows[] = ['criterion' => $c['criterion_name'], 'delta' => $delta, 'new_weight' => $newW, 'winner' => $win, 'changed' => $changed];
+        }
+    }
+    return ['base' => $baseWinner, 'rows' => $rows, 'changes' => $changes, 'margin' => $margin];
+}
+
+function dss_value_type_for(array $detail): string
+{
+    if (!empty($detail['value_type'])) return (string)$detail['value_type'];
+    return ['PRICE' => 'currency', 'ACCEPTANCE_RATE' => 'percentage', 'ON_TIME_RATE' => 'percentage', 'LEAD_TIME' => 'days', 'MIN_ORDER_QTY' => 'quantity', 'PAYMENT_TERMS' => 'days', 'SERVICE' => 'rating'][$detail['criterion_code'] ?? ''] ?? '';
+}
+
+function dss_format_value($v, string $valueType): string
+{
+    return match ($valueType) {
+        'currency' => dss_money($v),
+        'percentage' => dss_number($v, 1) . '%',
+        'days' => dss_number($v, 0) . ' hari',
+        'quantity' => dss_number($v, 0) . ' unit',
+        'rating' => dss_number($v, 1) . '/5',
+        default => dss_number($v, 2),
+    };
+}
+
+/**
+ * Ringkasan hasil dalam kalimat. $results = baris hasil dari DB (rank_position, supplier_name, total_score, details_array).
+ * $sens = dss_sensitivity(), $cmp = dss_compare_methods().
+ */
+function dss_summary(array $evaluation, array $results, ?array $sens, array $cmp): string
+{
+    if (count($results) < 2) return '';
+    $methods = dss_methods();
+    $m = $methods[$evaluation['method']]['short'] ?? 'SAW';
+    $w = $results[0]; $r2 = $results[1];
+    $gap = ((float)$w['total_score'] - (float)$r2['total_score']) * 100;
+    $s = 'Dari ' . count($results) . ' supplier yang dibandingkan dengan metode ' . $m . ', ' . $w['supplier_name'] . ' berada di peringkat 1 dengan skor ' . dss_number((float)$w['total_score'] * 100) . ' poin, unggul ' . dss_number($gap) . ' poin dari ' . $r2['supplier_name'] . ' di peringkat 2';
+    if (count($results) > 2) { $rest = array_map(static fn($r) => $r['supplier_name'], array_slice($results, 2)); $s .= ', diikuti ' . implode(' dan ', $rest); }
+    $s .= '. ';
+    $d1 = []; foreach ($w['details_array'] as $d) $d1[(int)$d['criterion_id']] = $d;
+    $d2 = []; foreach ($r2['details_array'] as $d) $d2[(int)$d['criterion_id']] = $d;
+    $adv = [];
+    foreach ($d1 as $cid => $d) { if (isset($d2[$cid])) $adv[$cid] = (float)$d['weighted_score'] - (float)$d2[$cid]['weighted_score']; }
+    arsort($adv);
+    $strong = [];
+    foreach (array_slice($adv, 0, 2, true) as $cid => $diff) { if ($diff > 0.0001) $strong[] = $d1[$cid]['criterion_name'] . ' (' . dss_format_value($d1[$cid]['raw_value'], dss_value_type_for($d1[$cid])) . ')'; }
+    if ($strong) $s .= 'Keunggulan utamanya ada pada ' . implode(' dan ', $strong) . '. ';
+    // kelemahan: kriteria berbobot ≥10% di mana pemenang bukan yang terbaik, selisih relatif terbesar
+    $weak = null; $weakGap = 0.0;
+    foreach ($d1 as $cid => $d) {
+        if ((float)$d['weight_percent'] < 10) continue;
+        $cost = ($d['type'] ?? '') === 'cost'; $best = (float)$d['raw_value']; $bestName = null;
+        foreach ($results as $r) foreach ($r['details_array'] as $x) {
+            if ((int)$x['criterion_id'] !== $cid) continue;
+            $v = (float)$x['raw_value'];
+            if ($cost ? $v < $best : $v > $best) { $best = $v; $bestName = $r['supplier_name']; }
+        }
+        if ($bestName !== null) {
+            $rel = abs($best - (float)$d['raw_value']) / max(abs($best), 1e-9) * ((float)$d['weight_percent'] / 100);
+            if ($rel > $weakGap) { $weakGap = $rel; $weak = [$d, $bestName, $best]; }
+        }
+    }
+    if ($weak) $s .= 'Kelemahan relatifnya ada pada ' . $weak[0]['criterion_name'] . ' (' . dss_format_value($weak[0]['raw_value'], dss_value_type_for($weak[0])) . '), karena ' . $weak[1] . ' lebih baik di kriteria itu (' . dss_format_value($weak[2], dss_value_type_for($weak[0])) . '). ';
+    $stable = null;
+    if ($sens && $sens['rows']) {
+        $stable = $sens['changes'] === 0;
+        $s .= $stable ? 'Rekomendasi stabil: pemenang tidak berubah ketika bobot tiap kriteria digeser ±10 poin. ' : 'Rekomendasi cukup sensitif terhadap bobot: pemenang berganti pada ' . $sens['changes'] . ' dari ' . count($sens['rows']) . ' skenario pergeseran bobot. ';
+    }
+    $agree = null;
+    if ($cmp) {
+        $winners = array_unique(array_map(static fn($x) => $x['winner'], $cmp));
+        $agree = count($winners) === 1;
+        if ($agree) $s .= 'Seluruh metode pembanding (' . implode(', ', array_keys($cmp)) . ') sepakat memilih ' . $winners[array_key_first($winners)] . '. ';
+        else { $diff = []; foreach ($cmp as $code => $x) if ($x['winner'] !== $w['supplier_name']) $diff[] = $code . ' memilih ' . $x['winner']; $s .= 'Namun metode lain berbeda pendapat (' . implode('; ', $diff) . '). '; }
+    }
+    if ($stable !== false && $agree !== false && $gap >= 5) $s .= 'Kesimpulan: rekomendasi ini kuat dan layak disetujui.';
+    elseif ($stable === false || $agree === false) $s .= 'Kesimpulan: selisih antar supplier tipis atau tergantung asumsi; pertimbangkan negosiasi atau tinjau ulang bobot sebelum menyetujui.';
+    else $s .= 'Kesimpulan: pemenang jelas namun selisihnya kecil; tinjau faktor non-kuantitatif sebelum memutuskan.';
+    return trim($s);
 }

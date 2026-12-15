@@ -233,3 +233,8 @@ Ganti semua kata sandi demo, hapus token API demo, set `show_demo_accounts` ke `
 
 Alur: stok menipis (panel di dashboard DSS) → evaluasi → Staf/Manager menghitung SAW (Manager dinotifikasi) → **analisis sensitivitas** (bobot ±10 poin) → Manager menyetujui → **Buat PO dari supplier terpilih** (supplier terkunci pada pemenang) → terbitkan → Staf mencatat penerimaan (kumulatif; jumlah lolos kualitas menambah **stok** + mutasi persediaan) → **berita acara** cetak (`dss_report.php?id=`).
 PO multi-item; transisi status: draf → dipesan → (otomatis) diterima sebagian/penuh; draf/dipesan → dibatalkan. Upgrade database: impor `sql/11_migration_dss_v28.sql` (aman dijalankan ulang).
+
+### DSS v2.9 — multi-metode & ringkasan kalimat
+- Metode: **SAW**, **TOPSIS**, **WP** (dipilih saat membuat evaluasi, dapat diganti pada evaluasi yang belum disetujui; mengganti metode menghapus hasil lama). Versi algoritma disimpan per hasil (`SAW-1.0`, `TOPSIS-1.0`, `WP-1.0`).
+- Setelah dihitung, halaman evaluasi dan berita acara menampilkan **ringkasan hasil dalam kalimat** (pemenang, selisih, keunggulan & kelemahan relatif, stabilitas sensitivitas, kesepakatan antar-metode, kesimpulan) dan **tabel perbandingan** ketiga metode pada data yang sama (tidak disimpan).
+- Tidak ada perubahan skema database.

@@ -25,8 +25,8 @@ if (!$schemaMissing && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$dateObj || $dateObj->format('Y-m-d') !== $date) {
             throw new RuntimeException('Tanggal evaluasi tidak valid.');
         }
-        if (!in_array($method, ['SAW'], true)) {
-            throw new RuntimeException('Versi frontend ini mendukung perhitungan SAW. Metode lain disiapkan untuk pengembangan berikutnya.');
+        if (!isset(dss_methods()[$method])) {
+            throw new RuntimeException('Metode perhitungan tidak dikenal.');
         }
         if ($targetVariationId > 0) {
             $check = $pdo->prepare('SELECT id FROM product_variations WHERE id = ? AND is_active = 1');
@@ -124,14 +124,14 @@ include __DIR__ . '/layout_top.php';
                 <div class="dss-field full"><label for="title">Nama evaluasi <span>*</span></label><input id="title" name="title" maxlength="180" required placeholder="Contoh: Seleksi supplier kaus polos November"></div>
                 <div class="dss-field full"><label for="target_variation_id">Produk / SKU yang akan dibeli</label><select id="target_variation_id" name="target_variation_id"><option value="0">Evaluasi supplier umum (tanpa SKU tertentu)</option><?php foreach ($variations as $variation): ?><option value="<?= (int)$variation['id'] ?>"><?= e(dss_variation_label($variation)) ?> · stok <?= (int)$variation['stock'] ?></option><?php endforeach; ?></select><small>Memilih SKU membantu mencocokkan penawaran supplier untuk produk yang sama.</small></div>
                 <div class="dss-field"><label for="evaluation_date">Tanggal evaluasi <span>*</span></label><input id="evaluation_date" type="date" name="evaluation_date" value="<?= e(date('Y-m-d')) ?>" required></div>
-                <div class="dss-field"><label for="method">Metode perhitungan</label><select id="method" name="method"><option value="SAW">SAW · Simple Additive Weighting</option></select><small>Metode TOPSIS/WP disiapkan untuk pengembangan berikutnya.</small></div>
+                <div class="dss-field"><label for="method">Metode perhitungan</label><select id="method" name="method"><?php foreach (dss_methods() as $code => $info): ?><option value="<?= e($code) ?>"><?= e($info['name']) ?></option><?php endforeach; ?></select><small>Metode TOPSIS/WP disiapkan untuk pengembangan berikutnya.</small></div>
                 <div class="dss-field full"><button class="btn primary" type="submit">Buat evaluasi <span aria-hidden="true">→</span></button></div>
             </form>
         </article>
             <?php endif; ?>
 
         <aside class="dss-side-stack">
-            <article class="panel-card dss-method-card"><span class="dss-method-kicker">METODE SAW</span><h2>Skor yang bisa dijelaskan</h2><p>Nilai cost dinormalisasi dengan membandingkan nilai minimum terhadap nilai supplier. Nilai benefit dibandingkan terhadap nilai maksimum.</p><div class="dss-formula">Skor akhir = Σ (nilai normalisasi × bobot)</div><small>Bobot per evaluasi harus berjumlah tepat 100%.</small></article>
+            <article class="panel-card dss-method-card"><span class="dss-method-kicker">3 METODE</span><h2>Pilih sesuai kebutuhan</h2><p><strong>SAW</strong>: penjumlahan berbobot, paling mudah dijelaskan. <strong>TOPSIS</strong>: kedekatan ke solusi ideal. <strong>WP</strong>: perkalian berbobot. Setelah dihitung, sistem membandingkan ketiganya dan menyusun ringkasan dalam kalimat.</p><div class="dss-formula">SAW: Σ(n×w) · TOPSIS: D⁻/(D⁺+D⁻) · WP: Π x^w</div><small>Bobot per evaluasi harus berjumlah tepat 100%.</small></article>
             <article class="panel-card"><div class="panel-heading"><div><h2>Alur kerja</h2><p>Mulai dari data supplier sampai keputusan.</p></div></div><div class="dss-steps-list"><div><b>1</b><span><strong>Kelola supplier</strong><small>Identitas dan status</small></span></div><div><b>2</b><span><strong>Catat penawaran</strong><small>Harga, MOQ, lead time</small></span></div><div><b>3</b><span><strong>Isi nilai & bobot</strong><small>Data aktual atau penilaian admin</small></span></div><div><b>4</b><span><strong>Hitung dan setujui</strong><small>Rekomendasi disertai rincian</small></span></div></div></article>
         </aside>
     </section>
