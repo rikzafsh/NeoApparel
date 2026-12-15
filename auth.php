@@ -60,8 +60,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 $demo = neo_config('show_demo_accounts', true) ? [
-    ['Administrator', 'admin@neoapparel.test', 'DSS · semua modul'], ['Manager', 'manager@neoapparel.test', 'Approval · MIS'],
-    ['Staf operasional', 'staff@neoapparel.test', 'Pesanan · tugas'], ['Seller', 'seller@neoapparel.test', 'Kelola produk'],
+    ['Administrator', 'admin@neoapparel.test', 'Pengguna · audit · pantau'], ['Manager', 'manager@neoapparel.test', 'DSS · Approval · MIS'],
+    ['Staf operasional', 'staff@neoapparel.test', 'Pesanan · tugas · DSS (siapkan)'], ['Seller', 'seller@neoapparel.test', 'Kelola produk'],
     ['Pembeli', 'budi@neoapparel.test', 'Belanja · Neo Stylist'],
 ] : [];
 ?>
